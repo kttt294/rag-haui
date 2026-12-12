@@ -72,11 +72,13 @@ class LocalVLLMClient:
         temperature: float | None = None,
         max_tokens: int | None = None,
         timeout_sec: float = 55.0,
+        enable_thinking: bool = False,
     ) -> list[LLMGeneration]:
         """Generate n parallel completions in a single batched GPU call on L40S."""
         temp = self.cfg.llm_temperature if temperature is None else temperature
         if n == 1 and temperature is None:
             temp = 0.2
+        default_max = self.cfg.llm_max_tokens if enable_thinking else 768
         payload = {
             "model": self.model,
             "messages": [
@@ -86,8 +88,8 @@ class LocalVLLMClient:
             "n": max(1, n),
             "temperature": temp,
             "top_p": self.cfg.llm_top_p,
-            "max_tokens": max_tokens or self.cfg.llm_max_tokens,
-            "chat_template_kwargs": {"enable_thinking": True},
+            "max_tokens": max_tokens or default_max,
+            "chat_template_kwargs": {"enable_thinking": enable_thinking},
         }
         r = await self._client.post("/chat/completions", json=payload, timeout=timeout_sec)
         r.raise_for_status()

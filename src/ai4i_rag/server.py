@@ -129,7 +129,7 @@ async def _handle_ask(req: AskRequest) -> dict[str, Any]:
         )
         return asdict(res)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Inference error: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Inference error ({type(exc).__name__}): {exc}") from exc
 
 
 @app.post("/api/ask")

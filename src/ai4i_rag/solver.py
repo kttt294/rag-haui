@@ -273,7 +273,12 @@ class AdaptiveRAGSolver:
         )
 
     async def _run_calculation_branch(
-        self, pq: ParsedQuestion, ctx: RetrievedContext, n_runs: int, remaining_sec: float
+        self,
+        pq: ParsedQuestion,
+        ctx: RetrievedContext,
+        n_runs: int,
+        remaining_sec: float,
+        enable_thinking: bool = False,
     ) -> tuple[list[tuple[list[str], dict[str, bool], str, bool]], str | None, str | None]:
         """Two-step Program-of-Thought: (1) generate & run Python sandbox, (2) grounded final selection."""
         base_prompt = self._format_user_prompt(pq, ctx)
@@ -283,8 +288,9 @@ class AdaptiveRAGSolver:
             user_prompt=base_prompt,
             n=code_n,
             temperature=0.3 if code_n > 1 else 0.1,
-            max_tokens=1024,
-            timeout_sec=min(30.0, max(10.0, remaining_sec * 0.45)),
+            max_tokens=1536 if enable_thinking else 640,
+            timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
+            enable_thinking=enable_thinking,
         )
 
         exec_reports: list[str] = []
@@ -322,7 +328,9 @@ class AdaptiveRAGSolver:
                 user_prompt=final_prompt,
                 n=n_runs,
                 temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                timeout_sec=min(35.0, max(10.0, remaining_sec * 0.55)),
+                max_tokens=1536 if enable_thinking else 512,
+                timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
+                enable_thinking=enable_thinking,
             )
             return [_parse_single_generation(g, pq) for g in final_gens], best_code, best_stdout
 
@@ -336,12 +344,20 @@ class AdaptiveRAGSolver:
             system_prompt=sys_prompt,
             user_prompt=base_prompt,
             n=n_runs,
-            timeout_sec=min(35.0, max(10.0, remaining_sec * 0.55)),
+            max_tokens=1536 if enable_thinking else 768,
+            timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
+            enable_thinking=enable_thinking,
         )
         return [_parse_single_generation(g, pq) for g in gens], None, None
 
     async def _solve_multi_choice_decomposed(
-        self, pq: ParsedQuestion, base_ctx: RetrievedContext, n_runs: int, remaining_sec: float, escalated: bool = False
+        self,
+        pq: ParsedQuestion,
+        base_ctx: RetrievedContext,
+        n_runs: int,
+        remaining_sec: float,
+        escalated: bool = False,
+        enable_thinking: bool = False,
     ) -> tuple[list[str], float, str, str, bool, RetrievedContext]:
         """Decompose (Chọn nhiều đáp án) into 4 parallel independent True/False option verifications.
 
@@ -376,8 +392,9 @@ class AdaptiveRAGSolver:
                 user_prompt=user_p,
                 n=per_opt_n,
                 temperature=0.3 if per_opt_n > 1 else 0.1,
-                max_tokens=self.cfg.llm_max_tokens,
-                timeout_sec=min(40.0, max(12.0, remaining_sec)),
+                max_tokens=1536 if enable_thinking else 512,
+                timeout_sec=min(50.0, max(15.0, remaining_sec)),
+                enable_thinking=enable_thinking,
             )
             yes_votes = 0
             insuff_votes = 0
@@ -462,12 +479,14 @@ class AdaptiveRAGSolver:
         escalated = False
 
         if pq.needs_calculation:
-            runs, py_code, py_out = await self._run_calculation_branch(pq, ctx, n_runs=n_runs, remaining_sec=rem)
+            runs, py_code, py_out = await self._run_calculation_branch(
+                pq, ctx, n_runs=n_runs, remaining_sec=rem, enable_thinking=False
+            )
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
         elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
             # Decomposed parallel per-option True/False verification (eliminates crowding & under-selection!)
             answers, conf, consensus_str, expl, insuff, ctx = await self._solve_multi_choice_decomposed(
-                pq, ctx, n_runs=n_runs, remaining_sec=rem, escalated=False
+                pq, ctx, n_runs=n_runs, remaining_sec=rem, escalated=False, enable_thinking=False
             )
         else:
             sys_prompt = _SYS_TRUE_FALSE if pq.question_type == "true_false" else _SYS_SINGLE
@@ -476,43 +495,51 @@ class AdaptiveRAGSolver:
                 user_prompt=self._format_user_prompt(pq, ctx),
                 n=n_runs,
                 temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                timeout_sec=min(40.0, rem),
+                max_tokens=768,
+                timeout_sec=min(45.0, rem),
+                enable_thinking=False,
             )
             runs = [_parse_single_generation(g, pq) for g in gens]
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
 
-        # Pass 2: Adaptive Escalation if low consensus or insufficient context and enough budget remains
+        # Pass 2: Adaptive Escalation (expanded Top-18 context + Deep Thinking Mode) ONLY when Pass 1 disagrees
         elapsed = time.perf_counter() - t0
         rem2 = self.cfg.max_time_budget_sec - elapsed
         if self.cfg.enable_escalation and (conf < self.cfg.consensus_threshold or insuff) and rem2 >= 18.0:
-            escalated = True
-            ctx_wide = self.retriever.retrieve(pq, escalated=True)
-            if pq.needs_calculation:
-                runs2, py_code2, py_out2 = await self._run_calculation_branch(
-                    pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2
-                )
-                if py_code2:
-                    py_code, py_out = py_code2, py_out2
-                ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
-            elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
-                ans2, conf2, cons2, expl2, _, ctx_wide = await self._solve_multi_choice_decomposed(
-                    pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, escalated=True
-                )
-            else:
-                sys_prompt = _SYS_TRUE_FALSE if pq.question_type == "true_false" else _SYS_SINGLE
-                gens2 = await self.llm.generate_batch(
-                    system_prompt=sys_prompt,
-                    user_prompt=self._format_user_prompt(pq, ctx_wide),
-                    n=min(3, n_runs),
-                    temperature=0.4,
-                    timeout_sec=min(30.0, rem2 - 2.0),
-                )
-                runs2 = [_parse_single_generation(g, pq) for g in gens2]
-                ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
-            # Adopt escalated result if it achieved higher confidence or pass 1 lacked context
-            if conf2 >= conf or insuff:
-                answers, conf, consensus_str, expl = ans2, conf2, f"Escalated({cons2})", expl2
-                ctx = ctx_wide
+            try:
+                escalated = True
+                ctx_wide = self.retriever.retrieve(pq, escalated=True)
+                if pq.needs_calculation:
+                    runs2, py_code2, py_out2 = await self._run_calculation_branch(
+                        pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, enable_thinking=True
+                    )
+                    if py_code2:
+                        py_code, py_out = py_code2, py_out2
+                    ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
+                elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
+                    ans2, conf2, cons2, expl2, _, ctx_wide = await self._solve_multi_choice_decomposed(
+                        pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, escalated=True, enable_thinking=True
+                    )
+                else:
+                    sys_prompt = _SYS_TRUE_FALSE if pq.question_type == "true_false" else _SYS_SINGLE
+                    gens2 = await self.llm.generate_batch(
+                        system_prompt=sys_prompt,
+                        user_prompt=self._format_user_prompt(pq, ctx_wide),
+                        n=min(3, n_runs),
+                        temperature=0.4,
+                        max_tokens=1536,
+                        timeout_sec=min(45.0, rem2 - 2.0),
+                        enable_thinking=True,
+                    )
+                    runs2 = [_parse_single_generation(g, pq) for g in gens2]
+                    ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
+                # Adopt escalated result if it achieved higher confidence or pass 1 lacked context
+                if conf2 >= conf or insuff:
+                    answers, conf, consensus_str, expl = ans2, conf2, f"Escalated({cons2})", expl2
+                    ctx = ctx_wide
+            except Exception:
+                # Never fail with HTTP 500 when Pass 1 already produced a valid answer!
+                escalated = False
 
         ans_display = ", ".join(
             f"{a}. {pq.options.get(a, '')}".strip(" .") if pq.options.get(a) else a for a in answers

@@ -42,6 +42,8 @@ l40s_image = (
             "ENABLE_ESCALATION": "true",
         }
     )
+    .entrypoint([])
+    .add_local_dir("src", remote_path="/app/src")
 )
 
 
