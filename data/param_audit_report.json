@@ -1,0 +1,42 @@
+{
+  "max_allowed_parameters": 7000000000,
+  "total_inference_parameters": 5851418112,
+  "total_inference_billions": 5.8514,
+  "headroom_billions": 1.1486,
+  "compliant_le_7B": true,
+  "unknown_models": [],
+  "components": [
+    {
+      "role": "LLM (Reasoning / Solver)",
+      "model_id": "Qwen/Qwen3.5-4B",
+      "resolved_path": "C:\\Users\\trang\\Desktop\\rag-haui\\models\\Qwen__Qwen3.5-4B",
+      "exact_parameters": 4659865088,
+      "parameters_billions": 4.6599,
+      "method": "local_safetensors"
+    },
+    {
+      "role": "Embedding (Query Encoder)",
+      "model_id": "Qwen/Qwen3-Embedding-0.6B",
+      "resolved_path": "C:\\Users\\trang\\Desktop\\rag-haui\\models\\Qwen__Qwen3-Embedding-0.6B",
+      "exact_parameters": 595776512,
+      "parameters_billions": 0.5958,
+      "method": "local_safetensors"
+    },
+    {
+      "role": "Reranker (Cross-Encoder)",
+      "model_id": "Qwen/Qwen3-Reranker-0.6B",
+      "resolved_path": "C:\\Users\\trang\\Desktop\\rag-haui\\models\\Qwen__Qwen3-Reranker-0.6B",
+      "exact_parameters": 595776512,
+      "parameters_billions": 0.5958,
+      "method": "local_safetensors"
+    },
+    {
+      "role": "BM25 + Spec/Formula DB + Python Math Sandbox",
+      "model_id": "non-neural / symbolic",
+      "resolved_path": "built-in",
+      "exact_parameters": 0,
+      "parameters_billions": 0.0,
+      "method": "symbolic"
+    }
+  ]
+}

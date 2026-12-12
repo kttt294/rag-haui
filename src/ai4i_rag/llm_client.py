@@ -1,0 +1,153 @@
+"""Async OpenAI-compatible client talking exclusively to local offline vLLM (<= 7B pipeline)."""
+
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass
+
+from .config import Settings
+
+_THINK_RE = re.compile(r"<think>(.*?)</think>", flags=re.DOTALL | re.IGNORECASE)
+
+
+@dataclass
+class LLMGeneration:
+    content: str
+    thinking: str
+    raw_content: str
+
+
+def split_thinking(raw: str) -> LLMGeneration:
+    raw = (raw or "").strip()
+    m = _THINK_RE.search(raw)
+    if m:
+        thinking = m.group(1).strip()
+        content = _THINK_RE.sub("", raw).strip()
+        return LLMGeneration(content=content, thinking=thinking, raw_content=raw)
+    # Handle Qwen3/3.5 chat templates where <think> was prefilled in the prompt (only </think> appears in output)
+    if "</think>" in raw.lower():
+        parts = re.split(r"</think>", raw, maxsplit=1, flags=re.IGNORECASE)
+        return LLMGeneration(content=parts[1].strip(), thinking=parts[0].strip(), raw_content=raw)
+    # Handle truncated unclosed <think> gracefully
+    if "<think>" in raw.lower():
+        parts = re.split(r"<think>", raw, maxsplit=1, flags=re.IGNORECASE)
+        return LLMGeneration(content=parts[0].strip(), thinking=parts[1].strip(), raw_content=raw)
+    return LLMGeneration(content=raw, thinking="", raw_content=raw)
+
+
+class LocalVLLMClient:
+    """Calls local offline vLLM server on 127.0.0.1:8000 with batched n-way Self-Consistency."""
+
+    def __init__(self, cfg: Settings) -> None:
+        import httpx
+
+        self.cfg = cfg
+        self.base_url = cfg.vllm_base_url.rstrip("/")
+        self.model = cfg.llm_model_id
+        self._client = httpx.AsyncClient(
+            base_url=self.base_url,
+            headers={"Authorization": f"Bearer {cfg.vllm_api_key}"},
+            timeout=httpx.Timeout(connect=5.0, read=70.0, write=15.0, pool=5.0),
+        )
+
+    async def health_check(self) -> tuple[bool, str]:
+        try:
+            r = await self._client.get("/models", timeout=3.0)
+            if r.status_code == 200:
+                data = r.json()
+                ids = [m.get("id", "") for m in data.get("data", [])]
+                if ids:
+                    self.model = ids[0]
+                return True, f"vLLM online ({self.model})"
+            return False, f"vLLM status {r.status_code}"
+        except Exception as exc:
+            return False, f"vLLM unreachable: {exc}"
+
+    async def generate_batch(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        n: int = 1,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        timeout_sec: float = 55.0,
+    ) -> list[LLMGeneration]:
+        """Generate n parallel completions in a single batched GPU call on L40S."""
+        temp = self.cfg.llm_temperature if temperature is None else temperature
+        if n == 1 and temperature is None:
+            temp = 0.2
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "n": max(1, n),
+            "temperature": temp,
+            "top_p": self.cfg.llm_top_p,
+            "max_tokens": max_tokens or self.cfg.llm_max_tokens,
+            "chat_template_kwargs": {"enable_thinking": True},
+        }
+        r = await self._client.post("/chat/completions", json=payload, timeout=timeout_sec)
+        r.raise_for_status()
+        data = r.json()
+        out: list[LLMGeneration] = []
+        for choice in data.get("choices", []):
+            msg = choice.get("message", {})
+            raw_text = msg.get("content") or ""
+            reasoning_content = msg.get("reasoning_content") or ""
+            gen = split_thinking(raw_text)
+            if reasoning_content and not gen.thinking:
+                gen = LLMGeneration(content=gen.content, thinking=reasoning_content, raw_content=raw_text)
+            out.append(gen)
+        return out
+
+    async def ocr_question_image(
+        self,
+        image_base64: str,
+        mime_type: str = "image/png",
+        timeout_sec: float = 20.0,
+    ) -> tuple[str, float]:
+        """Native VLM OCR (0 extra params via Qwen3.5-4B, non-thinking fast mode ~1.5s on L40S)."""
+        t0 = time.perf_counter()
+        # Strip optional data URL prefix if pasted directly from browser canvas/FileReader
+        b64_clean = image_base64.strip()
+        if b64_clean.startswith("data:") and "," in b64_clean:
+            header, b64_clean = b64_clean.split(",", 1)
+            m_mime = re.search(r"data:([^;]+)", header)
+            if m_mime:
+                mime_type = m_mime.group(1)
+
+        ocr_prompt = (
+            "Chép NGUYÊN VĂN chính xác 100% câu hỏi trắc nghiệm và tất cả các phương án A, B, C, D trong ảnh "
+            "(bỏ qua dòng tiêu đề thừa như 'CÂU HỎI #...' nếu bị lặp lại ngay trước 'Câu X.'). "
+            "Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω), dấu phẩy thập phân "
+            "và nhãn loại câu hỏi trong ngoặc như (Chọn 1 đáp án), (Chọn nhiều đáp án), (Đúng/sai). "
+            "Nếu câu hỏi có kèm hình vẽ/sơ đồ/bảng biểu quan trọng, mô tả ngắn gọn nội dung hình/bảng ngay bên dưới câu hỏi trong [HÌNH]. "
+            "CHỈ xuất nguyên văn câu hỏi và các phương án, không giải thích hay bình luận."
+        )
+        payload = {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64_clean}"}},
+                        {"type": "text", "text": ocr_prompt},
+                    ],
+                }
+            ],
+            "temperature": 0.0,
+            "max_tokens": 512,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        r = await self._client.post("/chat/completions", json=payload, timeout=timeout_sec)
+        r.raise_for_status()
+        data = r.json()
+        raw = data["choices"][0]["message"].get("content") or ""
+        text = split_thinking(raw).content.strip()
+        return text, round(time.perf_counter() - t0, 2)
+
+    async def close(self) -> None:
+        await self._client.aclose()

@@ -1,0 +1,218 @@
+"""Question parser & analyzer tailored for AI4Industry Challenge 2026.
+
+Leverages BTC's guaranteed explicit question-type annotations inside every question:
+  - (Chọn 1 đáp án)      -> single_choice
+  - (Chọn nhiều đáp án)  -> multi_choice
+  - (Đúng/sai)           -> true_false
+Also detects calculation requirements and extracts industrial protocol entities.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+QuestionType = Literal["single_choice", "multi_choice", "true_false"]
+
+
+@dataclass
+class ParsedQuestion:
+    raw_text: str
+    question: str
+    options: dict[str, str]
+    question_type: QuestionType
+    question_type_explicit: bool
+    question_type_label: str
+    needs_calculation: bool
+    entities: list[str] = field(default_factory=list)
+
+
+_Q_PREFIX_RE = re.compile(r"^\s*(?:Câu\s*\d+\s*[.:]\s*)?", re.IGNORECASE)
+_TYPE_TAG_RE = re.compile(
+    r"[\(\[]\s*(Chọn\s+nhiều\s+đáp\s+án|Nhiều\s+đáp\s+án|Chọn\s+(?:1|một)\s+đáp\s+án|"
+    r"Một\s+đáp\s+án|Đúng\s*/\s*sai|Đúng\s*-\s*sai|True\s*/\s*False)\s*[\)\]]",
+    re.IGNORECASE,
+)
+
+# Matches options on separate lines OR same line separated by 2+ spaces / tabs (e.g. "A. Đúng    B. Sai")
+_INLINE_OPT_RE = re.compile(
+    r"(?:^|\s{2,}|\t)([A-Ea-e])[\.\)]\s*(.+?)(?=(?:\s{2,}|\t)[A-Ea-e][\.\)]|$)"
+)
+_LINE_OPT_RE = re.compile(r"^\s*([A-Ea-e])[\.\)]\s*(.+?)\s*$")
+
+# Calculation indicators (formulas, physics/network quantities, units, numerical asks)
+_CALC_KEYWORDS_RE = re.compile(
+    r"(?:tính\b|bằng\s+bao\s+nhiêu|tỷ\s+số|tỉ\s+số|chu\s+kỳ|thời\s+gian\s+(?:bit|lan\s+truyền|truyền|quét)|"
+    r"tốc\s+độ\s+(?:bit|truyền|baud)|chiều\s+dài\s+(?:tối\s+đa|cáp|dây|bức\s+điện|khung)|hiệu\s+suất|"
+    r"khoảng\s+cách\s+hamming|băng\s+thông|tần\s+số|số\s+bit|số\s+byte|số\s+trạm\s+tối\s+đa|"
+    r"lượng\s+thông\s+tin|nhồi\s+bit|bit\s+stuffing|đa\s+thức|tổng\s+chiều\s+dài|xác\s+suất|góc\s+lệch|"
+    r"kbit/s|mbit/s|gbit/s|bit/s|bps|kbps|mbps|μs|µs|us\b|ms\b|khz|mhz|ghz|"
+    r"ε\s*=|epsilon|k\s*=\s*0[.,]6|\bl\s*=\s*\d|\bv\s*=\s*\d|t_s|t_b|\bts\b|\btb\b|crc|lrc|mtbf)",
+    re.IGNORECASE,
+)
+_HAS_NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:m|km|s|ms|μs|µs|bit|byte|kbit|mbit|hz|khz|mhz|v|ma|ω|ohm|%|db)?\b", re.IGNORECASE)
+
+# Key industrial communication protocols & technical entities in Hoang Minh Son's textbook
+_ENTITY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("PROFIBUS", re.compile(r"\bprofibus(?:-(?:dp|pa|fms))?\b", re.IGNORECASE)),
+    ("CAN", re.compile(r"\b(?:canopen|devicenet|can\b)", re.IGNORECASE)),
+    ("Modbus", re.compile(r"\bmodbus(?:-(?:rtu|ascii|tcp))?\b", re.IGNORECASE)),
+    ("AS-i", re.compile(r"\b(?:as-i|as-interface|asi\b)", re.IGNORECASE)),
+    ("Foundation Fieldbus", re.compile(r"\bfoundation\s+fieldbus\b|\bff\s+h1\b|\bhse\b", re.IGNORECASE)),
+    ("INTERBUS", re.compile(r"\binterbus(?:-s)?\b", re.IGNORECASE)),
+    ("DeviceNet", re.compile(r"\bdevicenet\b", re.IGNORECASE)),
+    ("ControlNet", re.compile(r"\bcontrolnet\b", re.IGNORECASE)),
+    ("WorldFIP", re.compile(r"\bworldfip\b|\bfip\b", re.IGNORECASE)),
+    ("Ethernet", re.compile(r"\b(?:ethernet|10base-?t|10base2|10base5|100base-?tx|ieee\s*802\.3)\b", re.IGNORECASE)),
+    ("Token Ring", re.compile(r"\btoken\s+(?:ring|bus|passing)\b", re.IGNORECASE)),
+    ("RS-485", re.compile(r"\brs-?485(?:-is)?\b|\beia-?485\b", re.IGNORECASE)),
+    ("RS-422", re.compile(r"\brs-?422\b", re.IGNORECASE)),
+    ("RS-232", re.compile(r"\brs-?232(?:c)?\b", re.IGNORECASE)),
+    ("IEC 61158", re.compile(r"\biec\s*61158(?:-2)?\b|\bmbp\b", re.IGNORECASE)),
+    ("OSI", re.compile(r"\bosi\b|mô\s+hình\s+tham\s+chiếu", re.IGNORECASE)),
+    ("TCP/IP", re.compile(r"\btcp/ip\b|\budp\b|\bhttp\b|\bftp\b|\bsmtp\b|\bsnmp\b|\bdns\b|\barp\b|\bicmp\b", re.IGNORECASE)),
+    ("CSMA/CD", re.compile(r"\bcsma/cd\b", re.IGNORECASE)),
+    ("CSMA/CA", re.compile(r"\bcsma/ca\b", re.IGNORECASE)),
+    ("Master/Slave", re.compile(r"\bmaster\s*/\s*slave\b|trạm\s+chủ|trạm\s+tớ|chủ\s*/\s*tớ", re.IGNORECASE)),
+    ("Hamming", re.compile(r"\bhamming\b|chẵn\s+lẻ|parity|crc\b", re.IGNORECASE)),
+    ("NRZ/Manchester", re.compile(r"\bnrz\b|\bmanchester\b|\bfsk\b|\bask\b|\bpsk\b", re.IGNORECASE)),
+    ("Cáp truyền", re.compile(r"polyethylen|đôi\s+dây\s+xoắn|twisted\s+pair|cáp\s+đồng\s+trục|cáp\s+quang", re.IGNORECASE)),
+]
+
+
+def _classify_type_tag(tag_text: str) -> QuestionType:
+    low = tag_text.lower()
+    if "nhiều" in low:
+        return "multi_choice"
+    if "đúng" in low or "true" in low or "sai" in low:
+        return "true_false"
+    return "single_choice"
+
+
+def extract_entities(text: str) -> list[str]:
+    found: list[str] = []
+    for name, pat in _ENTITY_PATTERNS:
+        if pat.search(text):
+            found.append(name)
+    return found
+
+
+def detect_needs_calculation(question: str, options: dict[str, str]) -> bool:
+    """Trigger Python Math Sandbox only when concrete numerical calculation is required."""
+    # Exclude pure structural count / definition lookups
+    if re.search(r"bao\s+nhiêu\s+lớp|mấy\s+lớp|được\s+xác\s+định\s+như\s+thế\s+nào", question, re.IGNORECASE):
+        return False
+    has_kw = bool(_CALC_KEYWORDS_RE.search(question))
+    # Look for concrete numerical quantities with units or assignments (e.g. "l = 600 m", "500 kbit/s", "ε = 2,3")
+    concrete_vals = re.findall(
+        r"(?:\b\d+(?:[.,]\d+)?\s*(?:m\b|km\b|s\b|ms\b|μs|µs|us\b|bit|byte|kbit|mbit|gbit|bps|kbps|mbps|hz|khz|mhz|v\b|ma\b|ω|ohm|%|db|khung|gói|trạm|nhịp|thiết\s+bị|ký\s+tự|mức|bản\s+tin))|"
+        r"(?:[a-zε]\s*=\s*\d+(?:[.,]\d+)?)|"
+        r"(?:\b[01]{6,}\b)",
+        question,
+        re.IGNORECASE,
+    )
+    if has_kw and len(concrete_vals) >= 1:
+        return True
+    if len(concrete_vals) >= 2 and re.search(r"(?:tính|tỷ\s+số|tỉ\s+số|bằng\s+bao\s+nhiêu|tối\s+đa|tối\s+thiểu|bằng)", question, re.IGNORECASE):
+        return True
+    return False
+
+
+def parse_question(
+    raw_text: str | None = None,
+    question: str | None = None,
+    options: dict[str, str] | None = None,
+    question_type: str | None = None,
+) -> ParsedQuestion:
+    """Parse either a raw BTC question block or structured fields into a canonical ParsedQuestion."""
+    if raw_text and not (question and options):
+        cleaned_raw = raw_text.replace("\xa0", " ").strip()
+        lines = [ln.rstrip() for ln in cleaned_raw.splitlines() if ln.strip()]
+        q_lines: list[str] = []
+        parsed_opts: dict[str, str] = {}
+
+        for ln in lines:
+            inline_matches = _INLINE_OPT_RE.findall(ln)
+            if inline_matches and (len(inline_matches) >= 2 or _LINE_OPT_RE.match(ln)):
+                for label, txt in inline_matches:
+                    parsed_opts[label.upper()] = txt.strip()
+                continue
+            m_line = _LINE_OPT_RE.match(ln)
+            if m_line:
+                parsed_opts[m_line.group(1).upper()] = m_line.group(2).strip()
+            else:
+                if not parsed_opts:
+                    q_lines.append(ln.strip())
+                else:
+                    last_k = list(parsed_opts.keys())[-1]
+                    parsed_opts[last_k] = (parsed_opts[last_k] + " " + ln.strip()).strip()
+
+        q_str = " ".join(q_lines).strip()
+        opts = parsed_opts
+    else:
+        q_str = (question or "").replace("\xa0", " ").strip()
+        opts = {k.strip().upper(): v.strip() for k, v in (options or {}).items()}
+        cleaned_raw = raw_text or (q_str + "\n" + "\n".join(f"{k}. {v}" for k, v in sorted(opts.items())))
+
+    # Strip leading "Câu X." prefix
+    q_str = _Q_PREFIX_RE.sub("", q_str).strip()
+
+    # Detect explicit BTC question-type label inside the question
+    explicit = False
+    label = ""
+    detected_type: QuestionType = "single_choice"
+
+    tag_m = _TYPE_TAG_RE.search(q_str)
+    if tag_m:
+        explicit = True
+        label = tag_m.group(1).strip()
+        detected_type = _classify_type_tag(label)
+        # Keep question text clean while preserving semantic clarity
+        q_str = (q_str[: tag_m.start()] + " " + q_str[tag_m.end() :]).strip()
+        q_str = re.sub(r"\s{2,}", " ", q_str)
+
+    # Allow explicit override via API field
+    if question_type:
+        qt_low = question_type.strip().lower()
+        if qt_low in ("multi_choice", "multiple", "multi") or "nhiều" in qt_low:
+            detected_type = "multi_choice"
+            explicit = True
+            label = label or "Chọn nhiều đáp án"
+        elif qt_low in ("true_false", "tf", "boolean") or "đúng" in qt_low:
+            detected_type = "true_false"
+            explicit = True
+            label = label or "Đúng/sai"
+        elif qt_low in ("single_choice", "single") or "1" in qt_low:
+            detected_type = "single_choice"
+            explicit = True
+            label = label or "Chọn 1 đáp án"
+
+    # Fallback inference for True/False if options are strictly {A: Đúng, B: Sai}
+    if not explicit and len(opts) == 2:
+        vals = {v.lower().strip(" .") for v in opts.values()}
+        if vals == {"đúng", "sai"} or vals == {"true", "false"}:
+            detected_type = "true_false"
+            label = "Đúng/sai"
+
+    # Default options for true_false if omitted in raw input
+    if detected_type == "true_false" and not opts:
+        opts = {"A": "Đúng", "B": "Sai"}
+
+    entities = extract_entities(q_str + " " + " ".join(opts.values()))
+    needs_calc = detect_needs_calculation(q_str, opts)
+
+    return ParsedQuestion(
+        raw_text=cleaned_raw,
+        question=q_str,
+        options=dict(sorted(opts.items())),
+        question_type=detected_type,
+        question_type_explicit=explicit,
+        question_type_label=label or (
+            "Chọn nhiều đáp án"
+            if detected_type == "multi_choice"
+            else ("Đúng/sai" if detected_type == "true_false" else "Chọn 1 đáp án")
+        ),
+        needs_calculation=needs_calc,
+        entities=entities,
+    )

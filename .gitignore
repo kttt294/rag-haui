@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Large generated data & model weights
+models/
+data/pages/
+data/ocr_raw/
+data/index/
+*.bin
+*.safetensors
+*.gguf
+*.pkl
+*.npy
+
+# Keep benchmark & processed text tracked if desired
+!data/benchmark/

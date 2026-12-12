@@ -1,0 +1,26 @@
+services:
+  ai4i-rag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai4i-rag-team-9011
+    ports:
+      - "9011:9011"
+    environment:
+      - APP_HOST=0.0.0.0
+      - APP_PORT=9011
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - LLM_MODEL_ID=Qwen/Qwen3.5-4B
+      - EMBEDDING_MODEL_ID=Qwen/Qwen3-Embedding-0.6B
+      - RERANKER_MODEL_ID=Qwen/Qwen3-Reranker-0.6B
+      - SELF_CONSISTENCY_N=5
+      - ENABLE_ESCALATION=true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped

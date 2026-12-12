@@ -1,0 +1,172 @@
+[
+  {
+    "id": "official_01",
+    "number": 1,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Trong mô hình phân cấp chức năng của một công ty sản xuất công nghiệp, thứ tự các cấp mạng đi từ dưới lên trên là gì?",
+    "options": {
+      "A": "Bus trường → Bus hệ thống → Mạng xí nghiệp → Mạng công ty",
+      "B": "Mạng công ty → Mạng xí nghiệp → Bus hệ thống → Bus trường",
+      "C": "Bus hệ thống → Bus trường → Mạng công ty → Mạng xí nghiệp",
+      "D": "Mạng xí nghiệp → Bus trường → Mạng công ty → Bus hệ thống"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 1. (Chọn 1 đáp án) Trong mô hình phân cấp chức năng của một công ty sản xuất công nghiệp, thứ tự các cấp mạng đi từ dưới lên trên là gì?\nA. Bus trường → Bus hệ thống → Mạng xí nghiệp → Mạng công ty\nB. Mạng công ty → Mạng xí nghiệp → Bus hệ thống → Bus trường\nC. Bus hệ thống → Bus trường → Mạng công ty → Mạng xí nghiệp\nD. Mạng xí nghiệp → Bus trường → Mạng công ty → Bus hệ thống"
+  },
+  {
+    "id": "official_02",
+    "number": 2,
+    "question_type": "multi_choice",
+    "question_type_raw": "Chọn nhiều đáp án",
+    "question": "Những hệ thống nào sau đây thuộc nhóm bus trường hoặc bus cảm biến/chấp hành được sử dụng rộng rãi?",
+    "options": {
+      "A": "PROFIBUS, INTERBUS, CAN",
+      "B": "Foundation Fieldbus, DeviceNet, AS-i",
+      "C": "Modbus, ControlNet, WorldFIP",
+      "D": "ATM, FDDI, IPX/SPX"
+    },
+    "gold_answers": [
+      "A",
+      "B",
+      "C"
+    ],
+    "raw_text": "Câu 2. (Chọn nhiều đáp án) Những hệ thống nào sau đây thuộc nhóm bus trường hoặc bus cảm biến/chấp hành được sử dụng rộng rãi?\nA. PROFIBUS, INTERBUS, CAN\nB. Foundation Fieldbus, DeviceNet, AS-i\nC. Modbus, ControlNet, WorldFIP\nD. ATM, FDDI, IPX/SPX"
+  },
+  {
+    "id": "official_03",
+    "number": 3,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Thời gian bit (hay chu kỳ bit TB) được xác định như thế nào theo tốc độ bit v?",
+    "options": {
+      "A": "TB = 1 / v",
+      "B": "TB = v²",
+      "C": "TB = 2 · v",
+      "D": "TB = √v"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 3. (Chọn 1 đáp án) Thời gian bit (hay chu kỳ bit TB) được xác định như thế nào theo tốc độ bit v?\nA. TB = 1 / v\nB. TB = v²\nC. TB = 2 · v\nD. TB = √v"
+  },
+  {
+    "id": "official_04",
+    "number": 4,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Một tuyến cáp truyền thông công nghiệp dùng cáp cách điện Polyethylen (ε = 2,3) có chiều dài l = 600 m, tốc độ truyền bit v = 500 kbit/s (mỗi nhịp truyền 1 bit). Tỷ số giữa thời gian lan truyền tín hiệu trên toàn tuyến (TS) và chu kỳ của một bit (TB) bằng bao nhiêu?",
+    "options": {
+      "A": "1,5 (nghĩa là TS = 3 μs và TB = 2 μs)",
+      "B": "0,5 (nghĩa là TS = 1 μs và TB = 2 μs)",
+      "C": "3,0 (nghĩa là TS = 6 μs và TB = 2 μs)",
+      "D": "0,15 (nghĩa là TS = 0,3 μs và TB = 2 μs)"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 4. (Chọn 1 đáp án) Một tuyến cáp truyền thông công nghiệp dùng cáp cách điện Polyethylen (ε = 2,3) có chiều dài l = 600 m, tốc độ truyền bit v = 500 kbit/s (mỗi nhịp truyền 1 bit). Tỷ số giữa thời gian lan truyền tín hiệu trên toàn tuyến (TS) và chu kỳ của một bit (TB) bằng bao nhiêu?\nA. 1,5 (nghĩa là TS = 3 μs và TB = 2 μs)\nB. 0,5 (nghĩa là TS = 1 μs và TB = 2 μs)\nC. 3,0 (nghĩa là TS = 6 μs và TB = 2 μs)\nD. 0,15 (nghĩa là TS = 0,3 μs và TB = 2 μs)"
+  },
+  {
+    "id": "official_05",
+    "number": 5,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Trong mô hình tham chiếu OSI, chức năng hay dịch vụ của một hệ thống truyền thông được chia thành bao nhiêu lớp?",
+    "options": {
+      "A": "7 lớp",
+      "B": "4 lớp",
+      "C": "5 lớp",
+      "D": "3 lớp"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 5. (Chọn 1 đáp án) Trong mô hình tham chiếu OSI, chức năng hay dịch vụ của một hệ thống truyền thông được chia thành bao nhiêu lớp?\nA. 7 lớp\nB. 4 lớp\nC. 5 lớp\nD. 3 lớp"
+  },
+  {
+    "id": "official_06",
+    "number": 6,
+    "question_type": "multi_choice",
+    "question_type_raw": "Chọn nhiều đáp án",
+    "question": "Trong kiến trúc TCP/IP, những giao thức nào sau đây thuộc về Lớp ứng dụng?",
+    "options": {
+      "A": "FTP (File Transfer Protocol) và TELNET",
+      "B": "SMTP (Simple Mail Transfer Protocol)",
+      "C": "SNMP (Simple Network Management Protocol) và DNS (Domain Name Service)",
+      "D": "ARP, RARP và ICMP"
+    },
+    "gold_answers": [
+      "A",
+      "B",
+      "C"
+    ],
+    "raw_text": "Câu 6. (Chọn nhiều đáp án) Trong kiến trúc TCP/IP, những giao thức nào sau đây thuộc về Lớp ứng dụng?\nA. FTP (File Transfer Protocol) và TELNET\nB. SMTP (Simple Mail Transfer Protocol)\nC. SNMP (Simple Network Management Protocol) và DNS (Domain Name Service)\nD. ARP, RARP và ICMP"
+  },
+  {
+    "id": "official_07",
+    "number": 7,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Khoảng cách Hamming của phương pháp kiểm tra bằng bit chẵn lẻ một chiều (1D parity bit) luôn bằng bao nhiêu?",
+    "options": {
+      "A": "2",
+      "B": "1",
+      "C": "4",
+      "D": "6"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 7. (Chọn 1 đáp án) Khoảng cách Hamming của phương pháp kiểm tra bằng bit chẵn lẻ một chiều (1D parity bit) luôn bằng bao nhiêu?\nA. 2\nB. 1\nC. 4\nD. 6"
+  },
+  {
+    "id": "official_08",
+    "number": 8,
+    "question_type": "single_choice",
+    "question_type_raw": "Chọn 1 đáp án",
+    "question": "Loại cáp điện nào được sử dụng phổ biến nhất trong các hệ thống bus trường hiện nay nhờ giá thành hợp lý và dễ lắp đặt?",
+    "options": {
+      "A": "Đôi dây xoắn (Twisted pair)",
+      "B": "Cáp đồng trục băng rộng đường kính lớn",
+      "C": "Cáp quang sợi thủy tinh đơn chế độ (SMF)",
+      "D": "Thanh cái đồng trần không bọc cách điện"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 8. (Chọn 1 đáp án) Loại cáp điện nào được sử dụng phổ biến nhất trong các hệ thống bus trường hiện nay nhờ giá thành hợp lý và dễ lắp đặt?\nA. Đôi dây xoắn (Twisted pair)\nB. Cáp đồng trục băng rộng đường kính lớn\nC. Cáp quang sợi thủy tinh đơn chế độ (SMF)\nD. Thanh cái đồng trần không bọc cách điện"
+  },
+  {
+    "id": "official_09",
+    "number": 9,
+    "question_type": "true_false",
+    "question_type_raw": "Đúng/sai",
+    "question": "Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp để ghép nối các thiết bị công nghiệp.",
+    "options": {
+      "A": "Đúng",
+      "B": "Sai"
+    },
+    "gold_answers": [
+      "A"
+    ],
+    "raw_text": "Câu 9. (Đúng/sai) Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp để ghép nối các thiết bị công nghiệp.\nA. Đúng          B. Sai"
+  },
+  {
+    "id": "official_10",
+    "number": 10,
+    "question_type": "true_false",
+    "question_type_raw": "Đúng/sai",
+    "question": "Đối tượng giao tiếp của mạng truyền thông công nghiệp bao gồm cả con người và các thiết bị kỹ thuật, trong đó tiếng nói và hình ảnh là dạng thông tin chủ yếu.",
+    "options": {
+      "A": "Đúng",
+      "B": "Sai"
+    },
+    "gold_answers": [
+      "B"
+    ],
+    "raw_text": "Câu 10. (Đúng/sai) Đối tượng giao tiếp của mạng truyền thông công nghiệp bao gồm cả con người và các thiết bị kỹ thuật, trong đó tiếng nói và hình ảnh là dạng thông tin chủ yếu.\nA. Đúng          B. Sai"
+  }
+]

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI4Industry 2026 — Offline RAG + VLM OCR Arena (Port 9011)</title>
+<style>
+  :root {
+    --bg: #0b1220; --card: #121b2e; --card2: #18243d; --border: #263657;
+    --text: #e6eefc; --muted: #93a7cc; --accent: #3b82f6; --green: #22c55e;
+    --amber: #f59e0b; --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px; }
+  header {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px;
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: 0.2px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+  .badge {
+    padding: 4px 10px; border-radius: 999px; background: var(--card2);
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .badge.ok { border-color: #166534; color: #86efac; background: #052e16; }
+  .badge.warn { border-color: #854d0e; color: #fde047; background: #422006; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 8px; }
+  .dropzone {
+    border: 2px dashed var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px;
+    background: #09101d; text-align: center; cursor: pointer; transition: border-color 0.15s;
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
+  .dropzone img { max-height: 110px; max-width: 100%; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
+  textarea {
+    width: 100%; min-height: 190px; resize: vertical; background: #09101d; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
+  }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600;
+    background: var(--accent); color: #fff;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); padding: 6px 10px; font-size: 12px; }
+  button.secondary:hover { border-color: var(--accent); }
+  .samples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .answer-box {
+    background: #062818; border: 2px solid var(--green); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .answer-letters { font-size: 28px; font-weight: 800; color: #86efac; letter-spacing: 1px; }
+  .answer-text { font-size: 14px; color: #dcfce7; margin-top: 4px; }
+  .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; font-size: 12px; }
+  .code-box {
+    background: #09101d; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    font-family: Consolas, monospace; font-size: 12px; white-space: pre-wrap; overflow-x: auto; margin-top: 8px;
+  }
+  .cite {
+    background: var(--card2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; margin-top: 8px; font-size: 12.5px;
+  }
+  .cite-head { font-weight: 600; color: #93c5fd; margin-bottom: 4px; }
+  .timer { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--amber); margin-left: auto; }
+  .muted { color: var(--muted); font-size: 13px; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>AI4Industry Challenge 2026 — Offline RAG + Native VLM OCR</h1>
+      <div class="muted">Port 9011 · Qwen3.5-4B + Embedding 0.6B + Reranker 0.6B = 5.85B ≤ 7B · 100% Offline L40S</div>
+    </div>
+    <div class="badges" id="healthBadges">
+      <span class="badge">Đang kiểm tra trạng thái...</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label">1. Chụp màn hình BTC → Nhấn Ctrl+V bất kỳ đâu (hoặc thả/chọn ảnh) để OCR 100% tự động</div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div id="ocrStatus" class="muted">📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)</div>
+        <img id="imgPreview" style="display:none;" alt="Screenshot preview">
+        <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
+      </div>
+
+      <div class="label">2. Nội dung câu hỏi (có thể rà nhanh &amp; chỉnh sửa trước khi giải)</div>
+      <textarea id="qInput" placeholder="Dán ảnh bằng Ctrl+V ở trên hoặc nhập/dán nguyên văn câu hỏi tại đây..."></textarea>
+      <div class="row">
+        <button id="solveBtn" onclick="solve()">Giải ngay (Ctrl+Enter)</button>
+        <label class="chk"><input type="checkbox" id="autoSolveChk"> Tự động giải ngay sau OCR</label>
+        <button class="secondary" onclick="clearAll()">Xóa</button>
+        <span class="timer" id="timer">0.0s / 90s</span>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div class="label">10 Câu hỏi mẫu chính thức của BTC (nhấn để điền nhanh)</div>
+        <div class="samples" id="sampleBtns"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">Kết quả suy luận &amp; Bằng chứng giáo trình</div>
+      <div id="resultArea" class="muted">Chưa có kết quả. Nhấn <b>Ctrl+V</b> dán ảnh màn hình BTC hoặc nhập câu hỏi rồi bấm <b>Giải ngay</b>.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let timerHandle = null;
+let samples = [];
+let roundStart = null;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function startTimer() {
+  roundStart = performance.now();
+  clearInterval(timerHandle);
+  const timerEl = document.getElementById('timer');
+  timerHandle = setInterval(() => {
+    timerEl.textContent = ((performance.now() - roundStart) / 1000).toFixed(1) + 's / 90s';
+  }, 100);
+}
+
+function stopTimer(overrideSec) {
+  clearInterval(timerHandle);
+  const sec = overrideSec != null ? overrideSec : ((performance.now() - (roundStart || performance.now())) / 1000).toFixed(1);
+  document.getElementById('timer').textContent = `${sec}s / 90s`;
+}
+
+function clearAll() {
+  document.getElementById('qInput').value = '';
+  document.getElementById('imgPreview').style.display = 'none';
+  document.getElementById('ocrStatus').innerHTML = '📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)';
+  document.getElementById('timer').textContent = '0.0s / 90s';
+}
+
+async function loadHealth() {
+  try {
+    const r = await fetch('/health');
+    const d = await r.json();
+    const kb = d.knowledge_base || {};
+    const pB = d.param_audit ? `${d.param_audit.total_inference_billions}B ≤ 7B` : '5.85B ≤ 7B';
+    document.getElementById('healthBadges').innerHTML = `
+      <span class="badge ${d.vllm_ready ? 'ok' : 'warn'}">${d.vllm_ready ? 'vLLM Online' : 'vLLM Offline'}</span>
+      <span class="badge ok">Port ${esc(d.port)} · ${esc(pB)}</span>
+      <span class="badge">Chunks: ${kb.chunks || 0} · Công thức: ${kb.formula_bank || 0} · Bảng: ${kb.spec_tables || 0}</span>
+    `;
+  } catch (e) {
+    document.getElementById('healthBadges').innerHTML = `<span class="badge warn">Health check error</span>`;
+  }
+}
+
+async function loadSamples() {
+  try {
+    const r = await fetch('/api/samples');
+    samples = await r.json();
+    const box = document.getElementById('sampleBtns');
+    box.innerHTML = samples.map((s, i) =>
+      `<button class="secondary" onclick="fillSample(${i})">Câu ${s.number} (${esc(s.question_type_raw || s.question_type)})</button>`
+    ).join('');
+  } catch (e) {}
+}
+
+function fillSample(idx) {
+  if (!samples[idx]) return;
+  document.getElementById('qInput').value = samples[idx].raw_text;
+}
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const dataUrl = reader.result;
+    const prev = document.getElementById('imgPreview');
+    prev.src = dataUrl;
+    prev.style.display = 'inline-block';
+    await runOCR(dataUrl, file.type);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runOCR(dataUrl, mimeType) {
+  const statusEl = document.getElementById('ocrStatus');
+  const autoSolve = document.getElementById('autoSolveChk').checked;
+  const solveBtn = document.getElementById('solveBtn');
+  statusEl.innerHTML = '⏳ Đang OCR bằng <b>Qwen3.5-4B Native VLM</b>...';
+  solveBtn.disabled = true;
+  startTimer();
+
+  try {
+    const resp = await fetch('/api/ocr', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({image_base64: dataUrl, mime_type: mimeType || 'image/png', auto_solve: false})
+    });
+    const d = await resp.json();
+    if (!resp.ok) throw new Error(d.detail || 'OCR error');
+    document.getElementById('qInput').value = d.raw_text || '';
+    statusEl.innerHTML = `✅ OCR hoàn tất trong <b>${d.ocr_latency_sec}s</b>! Rà nhanh 2 giây rồi nhấn <b>Ctrl+Enter</b>.`;
+    if (autoSolve && d.raw_text) {
+      solveBtn.disabled = false;
+      await solve(true);
+      return;
+    }
+    stopTimer();
+  } catch (err) {
+    statusEl.innerHTML = `<span style="color:#fca5a5;">❌ Lỗi OCR: ${esc(err.message)}</span>`;
+    stopTimer();
+  } finally {
+    solveBtn.disabled = false;
+  }
+}
+
+async function solve(keepTimer) {
+  const text = document.getElementById('qInput').value.trim();
+  if (!text) return;
+  const btn = document.getElementById('solveBtn');
+  const out = document.getElementById('resultArea');
+  btn.disabled = true;
+  out.innerHTML = '<div class="muted">Đang truy xuất giáo trình (BM25 + Dense + Reranker + Công thức/Bảng), chạy Python Sandbox nếu cần và bỏ phiếu đồng thuận...</div>';
+  if (!keepTimer) startTimer();
+
+  try {
+    const resp = await fetch('/api/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({raw_text: text})
+    });
+    const d = await resp.json();
+    if (!resp.ok) throw new Error(d.detail || 'Server error');
+
+    const pyBlock = d.python_output ? `
+      <div class="label" style="margin-top:12px;">Python Math Sandbox (0B)</div>
+      <div class="code-box">${esc(d.python_code || '')}\n\n# Output:\n${esc(d.python_output)}</div>
+    ` : '';
+
+    const cites = (d.citations || []).map((c, idx) => `
+      <div class="cite">
+        <div class="cite-head">[${idx+1}] ${esc(c.breadcrumb)} · Trang ${esc((c.book_pages && c.book_pages.length ? c.book_pages : c.pdf_pages).join(', '))} (score: ${c.score})</div>
+        <div class="muted">${esc(c.excerpt)}...</div>
+      </div>
+    `).join('');
+
+    out.innerHTML = `
+      <div class="answer-box">
+        <div class="answer-letters">ĐÁP ÁN: ${esc((d.answers || []).join(', '))}</div>
+        <div class="answer-text">${esc(d.answer_display || '')}</div>
+      </div>
+      <div class="meta-row">
+        <span class="badge ok">Loại: ${esc(d.question_type_label)}</span>
+        <span class="badge">Tin cậy: ${(d.confidence * 100).toFixed(0)}% (${esc(d.consensus_detail)})</span>
+        <span class="badge">Suy luận: ${d.latency_sec}s / 90s</span>
+        ${d.needs_calculation ? '<span class="badge ok">Nhánh Tính toán</span>' : ''}
+        ${d.escalated ? '<span class="badge warn">Đã mở rộng ngữ cảnh</span>' : ''}
+      </div>
+      <div style="margin-top:10px;">
+        <div class="label">Giải thích</div>
+        <div>${esc(d.explanation || '')}</div>
+      </div>
+      ${pyBlock}
+      <div style="margin-top:12px;">
+        <div class="label">Nguồn trích dẫn từ giáo trình</div>
+        ${cites || '<div class="muted">Không có trích dẫn</div>'}
+      </div>
+    `;
+    stopTimer();
+  } catch (err) {
+    out.innerHTML = `<div style="color:#fca5a5;">Lỗi: ${esc(err.message)}</div>`;
+    stopTimer();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Global Ctrl+V clipboard screenshot paste!
+window.addEventListener('paste', (e) => {
+  const items = (e.clipboardData || window.clipboardData)?.items || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) {
+      e.preventDefault();
+      handleFile(it.getAsFile());
+      return;
+    }
+  }
+});
+
+// Drag & Drop support on dropzone
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', (e) => {
+  e.preventDefault(); dz.classList.remove('drag');
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+document.getElementById('qInput').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') solve();
+});
+
+loadHealth();
+loadSamples();
+</script>
+</body>
+</html>

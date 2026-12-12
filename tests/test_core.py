@@ -1,0 +1,155 @@
+"""Unit & integration tests verifying parser, Python math sandbox, BM25, solver voting, and port-9011 API."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from ai4i_rag.bm25 import TechnicalBM25, tokenize_technical
+from ai4i_rag.config import Settings
+from ai4i_rag.llm_client import LLMGeneration
+from ai4i_rag.parser import parse_question
+from ai4i_rag.retriever import HybridRetriever, RetrievedContext
+from ai4i_rag.sandbox import run_python_math
+from ai4i_rag.solver import AdaptiveRAGSolver
+
+
+def test_parse_all_10_official_samples():
+    sample_path = ROOT / "data" / "benchmark" / "sample_10_official.json"
+    items = json.loads(sample_path.read_text(encoding="utf-8"))
+    assert len(items) == 10
+
+    for item in items:
+        pq = parse_question(raw_text=item["raw_text"])
+        assert pq.question_type == item["question_type"], f"Mismatch on {item['id']}"
+        assert pq.question_type_explicit is True
+        assert set(pq.options.keys()) == set(item["options"].keys())
+
+    # Verify Question 4 is detected as calculation
+    q4 = parse_question(raw_text=items[3]["raw_text"])
+    assert q4.needs_calculation is True
+
+    # Verify Question 5 ("bao nhiêu lớp") is NOT false-positive calculation
+    q5 = parse_question(raw_text=items[4]["raw_text"])
+    assert q5.needs_calculation is False
+
+    # Verify Question 9 & 10 same-line A. Đúng   B. Sai parsed properly
+    q10 = parse_question(raw_text=items[9]["raw_text"])
+    assert q10.question_type == "true_false"
+    assert q10.options == {"A": "Đúng", "B": "Sai"}
+
+
+def test_python_math_sandbox_question_4():
+    code = """
+import math
+c = 3e8
+eps = 2.3
+l = 600.0
+v = 500e3
+v_s = c / math.sqrt(eps)
+T_S = l / v_s
+T_B = 1.0 / v
+ratio = T_S / T_B
+print(f"T_S={T_S*1e6:.2f} us, T_B={T_B*1e6:.2f} us, ratio={ratio:.2f}")
+"""
+    res = run_python_math(code)
+    assert res.ok is True
+    assert "T_B=2.00 us" in res.stdout
+    assert 1.45 < float(res.variables["ratio"]) < 1.55
+
+
+def test_python_math_sandbox_blocks_unsafe_code():
+    res = run_python_math("import os\nprint(os.listdir('.'))")
+    assert res.ok is False
+    assert "Disallowed import" in (res.error or "")
+
+
+def test_python_math_sandbox_bit_stuff_and_crc():
+    res = run_python_math("s, c = bit_stuff('1111101111110', 5)\nr, d = crc_remainder('110101', '1011')\nprint(s, c, r, d)")
+    assert res.ok is True
+    assert res.stdout.strip() == "111110011111010 2 111 110101111"
+
+
+def test_technical_bm25_preserves_codes():
+    toks = tokenize_technical("Chuẩn PROFIBUS-DP dùng RS-485-IS và 10BASE-T theo IEC 61158-2")
+    assert "profibus-dp" in toks
+    assert "rs-485-is" in toks
+    assert "10base-t" in toks
+    assert "61158-2" in toks
+
+    bm25 = TechnicalBM25().fit(
+        [
+            ("c1", "Chương 4 > AS-i", "tốc độ truyền AS-i", "Tốc độ truyền AS-i là 167 kbit/s, thời gian bit 6 us."),
+            ("c2", "Chương 4 > Ethernet", "10BASE-T cấu trúc sao", "10BASE-T sử dụng cấu trúc hình sao và cáp xoắn cặp."),
+        ]
+    )
+    hits = bm25.search("Chuẩn mạng 10BASE-T cấu trúc hình sao")
+    assert hits[0][0] == "c2"
+
+
+def test_multi_choice_per_option_voting():
+    import asyncio
+
+    cfg = Settings(self_consistency_n=3, enable_escalation=False)
+    retriever = HybridRetriever(cfg)
+    retriever.loaded = True
+    retriever.retrieve = lambda pq, escalated=False: RetrievedContext(
+        passages=[{"breadcrumb": "Chương 1", "book_pages": [12], "pdf_pages": [27], "score": 0.99, "text": "Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP."}],
+        formatted_context="Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP.",
+    )
+
+    mock_llm = AsyncMock()
+    # Decomposed multi_choice verifies A, B, C, D independently
+    def _fake_batch(system_prompt, user_prompt, **kwargs):
+        is_d = "D. ATM" in user_prompt
+        verdict = "false" if is_d else "true"
+        return [
+            LLMGeneration(
+                content=f'```json\n{{"reason":"Theo sach","is_correct":{verdict},"insufficient_context":false}}\n```',
+                thinking="",
+                raw_content="",
+            )
+            for _ in range(3)
+        ]
+
+    mock_llm.generate_batch.side_effect = _fake_batch
+
+    solver = AdaptiveRAGSolver(cfg, retriever, mock_llm)
+    sample_q2 = json.loads((ROOT / "data" / "benchmark" / "sample_10_official.json").read_text(encoding="utf-8"))[1]
+    res = asyncio.run(solver.solve(raw_text=sample_q2["raw_text"]))
+    assert res.answers == ["A", "B", "C"]
+    assert res.question_type == "multi_choice"
+    assert res.confidence == 1.0
+
+
+def test_fastapi_server_routes(monkeypatch):
+    monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
+    from ai4i_rag import server
+
+    with TestClient(server.app) as client:
+        r_health = client.get("/health")
+        assert r_health.status_code == 200
+        assert r_health.json()["port"] == 9011
+
+        r_samples = client.get("/api/samples")
+        assert r_samples.status_code == 200
+        assert len(r_samples.json()) == 10
+
+        r_ui = client.get("/")
+        assert r_ui.status_code == 200
+        assert "Port 9011" in r_ui.text
+        assert "Ctrl+V" in r_ui.text
+
+        # Test /api/ocr endpoint with mocked native VLM OCR
+        server.state.llm.ocr_question_image = AsyncMock(return_value=("Câu 3. (Chọn 1 đáp án) TB = 1 / v", 1.25))
+        r_ocr = client.post("/api/ocr", json={"image_base64": "data:image/png;base64,iVBORw0KGgo=", "auto_solve": False})
+        assert r_ocr.status_code == 200
+        assert r_ocr.json()["raw_text"] == "Câu 3. (Chọn 1 đáp án) TB = 1 / v"
+        assert r_ocr.json()["ocr_latency_sec"] == 1.25
