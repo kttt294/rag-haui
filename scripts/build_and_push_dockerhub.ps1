@@ -26,7 +26,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "Docker Desktop is not running! Please open Docker Desktop first, then re-run this script."
 }
 
-Write-Host "`n=== [3/5] Building linux/amd64 offline image: $ImageRef ===" -ForegroundColor Cyan
+Write-Host "`n=== [3/5] Pulling python:3.11-slim & building linux/amd64 offline image: $ImageRef ===" -ForegroundColor Cyan
+docker pull --platform linux/amd64 python:3.11-slim
+$env:DOCKER_BUILDKIT = "0"
 docker build --platform linux/amd64 -t $ImageRef -t $LatestRef .
 
 Write-Host "`n=== [4/5] Pushing image to Docker Hub ($ImageRef) ===" -ForegroundColor Cyan

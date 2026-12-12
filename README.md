@@ -55,17 +55,20 @@ python scripts/audit_params.py
 python scripts/04_build_index.py
 ```
 
-### Bước 3: Đóng gói & Chạy Docker 100% Offline trên Port `9011`
+### Bước 3: Triển khai nhanh bằng Docker Hub + Docker Compose (Port `9011`, 100% Offline lúc thi)
+
+Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v1`** (và `:latest`).
+
 ```bash
-docker compose build
-# Test chạy offline hoàn toàn (có thể thử với --network none để xác minh không cần internet!)
+# Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml):
+docker compose pull
 docker compose up -d
 ```
 
-Truy cập giao diện thi đấu trực tiếp (không dùng CDN ngoài, 100% offline):
+Truy cập giao diện thi đấu trực tiếp (không dùng CDN ngoài, 100% offline, hỗ trợ `Ctrl+V` dán ảnh chụp màn hình câu hỏi để OCR tự động):
 - **Arena Web UI:** `http://<server-ip>:9011/`
 - **Health & Audit:** `http://<server-ip>:9011/health`
-- **REST API:** `POST http://<server-ip>:9011/api/ask` (alias: `/predict`, `/answer`)
+- **REST API:** `POST http://<server-ip>:9011/api/ask` (alias: `/predict`, `/answer`), `POST http://<server-ip>:9011/api/ocr`
 
 ### Bước 4: Chấm điểm Benchmark tự động
 ```bash

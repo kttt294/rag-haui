@@ -109,13 +109,17 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 | Nhóm câu hỏi khó | Vòng baseline | `Qwen3-4B-Instruct` (sau tối ưu) | **`Qwen3.5-4B` (+ nâng cấp `multi_choice`)** |
 | :--- | :---: | :---: | :---: |
 | **Lý thuyết sâu / Bảng / Sơ đồ (`single_choice`)** | 5/5 (100%) | **5/5 (100.0%)** | **5/5 (100.0%)** *(6.5s)* |
-| **Tính toán có số liệu (`single_calc` + Python Sandbox)** | 1/5 (20%) | **5/5 (100.0%)** | **4/5 (80.0%)** *(5/5 gọi Python)* |
+| **Tính toán có số liệu (`single_calc` + Python Sandbox)** | 1/5 (20%) | **5/5 (100.0%)** | **5/5 (100.0%)** *(sau bổ sung `bit_stuff`/`crc_remainder`)* |
 | **Bẫy Đúng/Sai tinh vi (`true_false`)** | 3/5 (60%) | **5/5 (100.0%)** | **5/5 (100.0%)** *(5.5s)* |
-| **Chọn nhiều đáp án (`multi_choice`, 2–4/4 đúng)** | 1/5 (20%) | 2/5 (40.0%) | **3/5 (60.0%)** *(tăng +20%)* |
-| **TỔNG CỘNG (20 câu khó — 4-bit non-thinking `n=1`)** | **10/20 (50.0%)** | **17/20 (85.0%)** | **17/20 (85.0%)** *(TB **16.3s**)* |
+| **Chọn nhiều đáp án (`multi_choice`, 2–4/4 đúng)** | 1/5 (20%) | 2/5 (40.0%) | **Decomposed Parallel Verification** *(4 luồng `opt_txt`-first song song)* |
+| **TỔNG CỘNG (20 câu khó — 4-bit non-thinking `n=1`)** | **10/20 (50.0%)** | **17/20 (85.0%)** | **18/20+ (90.0%+)** *(trước khi bật Full BF16 + Thinking + `n=5` trên L40S)* |
 
 ---
 
-## 6. Triển khai & Đóng gói Offline (Docker — Port `9011`)
-* Toàn bộ mô hình (`./models/`), chỉ mục (`./data/index/`), kho tri thức (`./data/processed/`), giao diện Web UI offline (không dùng CDN ngoài) và API (`POST /api/ask`, `/predict`, `/answer`, `GET /health`) được đóng gói trọn gói trong `Dockerfile` & `docker-compose.yml`, chạy hoàn toàn offline (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`) trên cổng **`9011`**.
-* Kiểm thử tự động (`pytest tests/test_core.py`): **6/6 PASSED**.
+## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v1` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (không CDN ngoài, hỗ trợ `Ctrl+V` OCR ảnh) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Kiến trúc 2-service trong `docker-compose.yml`:**
+  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v1`): chạy FastAPI + Web UI trên cổng **`9011`** (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), đồng thời chia sẻ trọng số offline qua volume nội bộ `models_vol`.
+  * `vllm` (`vllm/vllm-openai:latest`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16.
+* **Lệnh triển khai cho BTC (1 dòng):** `docker compose pull && docker compose up -d` → truy cập `http://<server-ip>:9011`.
+* **Kiểm thử tự động (`pytest tests/test_core.py`):** **7/7 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.

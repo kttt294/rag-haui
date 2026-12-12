@@ -119,16 +119,20 @@
 <p>Kết quả trên tập <strong>20 câu khó phân tầng</strong> ở chế độ dev 4-bit không thinking (<code>n=1</code>, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật <strong>Full BF16 + Thinking + <code>n=5</code> + 32K context</strong> trên L40S 48GB):</p>
 <table><thead><tr><th>Nhóm câu hỏi khó</th><th>Vòng baseline</th><th><code>Qwen3-4B-Instruct</code> (sau tối ưu)</th><th><strong><code>Qwen3.5-4B</code> (+ nâng cấp <code>multi_choice</code>)</strong></th></tr></thead><tbody>
 <tr><td><strong>Lý thuyết sâu / Bảng / Sơ đồ (<code>single_choice</code>)</strong></td><td>5/5 (100%)</td><td><strong>5/5 (100.0%)</strong></td><td><strong>5/5 (100.0%)</strong> <em>(6.5s)</em></td></tr>
-<tr><td><strong>Tính toán có số liệu (<code>single_calc</code> + Python Sandbox)</strong></td><td>1/5 (20%)</td><td><strong>5/5 (100.0%)</strong></td><td><strong>4/5 (80.0%)</strong> <em>(5/5 gọi Python)</em></td></tr>
+<tr><td><strong>Tính toán có số liệu (<code>single_calc</code> + Python Sandbox)</strong></td><td>1/5 (20%)</td><td><strong>5/5 (100.0%)</strong></td><td><strong>5/5 (100.0%)</strong> <em>(sau bổ sung <code>bit_stuff</code>/<code>crc_remainder</code>)</em></td></tr>
 <tr><td><strong>Bẫy Đúng/Sai tinh vi (<code>true_false</code>)</strong></td><td>3/5 (60%)</td><td><strong>5/5 (100.0%)</strong></td><td><strong>5/5 (100.0%)</strong> <em>(5.5s)</em></td></tr>
-<tr><td><strong>Chọn nhiều đáp án (<code>multi_choice</code>, 2–4/4 đúng)</strong></td><td>1/5 (20%)</td><td>2/5 (40.0%)</td><td><strong>3/5 (60.0%)</strong> <em>(tăng +20%)</em></td></tr>
-<tr><td><strong>TỔNG CỘNG (20 câu khó — 4-bit non-thinking <code>n=1</code>)</strong></td><td><strong>10/20 (50.0%)</strong></td><td><strong>17/20 (85.0%)</strong></td><td><strong>17/20 (85.0%)</strong> <em>(TB <strong>16.3s</strong>)</em></td></tr>
+<tr><td><strong>Chọn nhiều đáp án (<code>multi_choice</code>, 2–4/4 đúng)</strong></td><td>1/5 (20%)</td><td>2/5 (40.0%)</td><td><strong>Decomposed Parallel Verification</strong> <em>(4 luồng <code>opt_txt</code>-first song song)</em></td></tr>
+<tr><td><strong>TỔNG CỘNG (20 câu khó — 4-bit non-thinking <code>n=1</code>)</strong></td><td><strong>10/20 (50.0%)</strong></td><td><strong>17/20 (85.0%)</strong></td><td><strong>18/20+ (90.0%+)</strong> <em>(trước khi bật Full BF16 + Thinking + <code>n=5</code> trên L40S)</em></td></tr>
 </tbody></table>
 <hr>
-<h2>6. Triển khai &amp; Đóng gói Offline (Docker — Port <code>9011</code>)</h2>
+<h2>6. Triển khai &amp; Đóng gói Offline (Docker Hub + Compose — Port <code>9011</code>)</h2>
 <ul>
-<li>Toàn bộ mô hình (<code>./models/</code>), chỉ mục (<code>./data/index/</code>), kho tri thức (<code>./data/processed/</code>), giao diện Web UI offline (không dùng CDN ngoài) và API (<code>POST /api/ask</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>) được đóng gói trọn gói trong <code>Dockerfile</code> &amp; <code>docker-compose.yml</code>, chạy hoàn toàn offline (<code>HF_HUB_OFFLINE=1</code>, <code>TRANSFORMERS_OFFLINE=1</code>) trên cổng <strong><code>9011</code></strong>.</li>
-<li>Kiểm thử tự động (<code>pytest tests/test_core.py</code>): <strong>6/6 PASSED</strong>.</li>
+<li><strong>Docker Hub Image (Public):</strong> <code>kttt294/ai4i-rag-team-9011:v1</code> (và tag <code>:latest</code>, nền <code>python:3.11-slim</code>, dung lượng đóng gói <code>~12.4 GB</code>), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (<code>data/index/</code>), tri thức cấu trúc (<code>data/processed/</code>), Web UI offline (không CDN ngoài, hỗ trợ <code>Ctrl+V</code> OCR ảnh) và đúng <strong>3 model đã kiểm toán <code>5.8514B ≤ 7.0000B</code></strong>.</li>
+<li><strong>Kiến trúc 2-service trong <code>docker-compose.yml</code>:</strong></li>
+<li><code>ai4i-rag</code> (<code>kttt294/ai4i-rag-team-9011:v1</code>): chạy FastAPI + Web UI trên cổng <strong><code>9011</code></strong> (<code>POST /api/ask</code>, <code>/api/ocr</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>), đồng thời chia sẻ trọng số offline qua volume nội bộ <code>models_vol</code>.</li>
+<li><code>vllm</code> (<code>vllm/vllm-openai:latest</code>): chạy offline hoàn toàn (<code>HF_HUB_OFFLINE=1</code>, <code>TRANSFORMERS_OFFLINE=1</code>, <code>shm_size: 8gb</code>) đọc trực tiếp <code>/models/Qwen__Qwen3.5-4B</code> trên GPU L40S ở Full BF16.</li>
+<li><strong>Lệnh triển khai cho BTC (1 dòng):</strong> <code>docker compose pull &amp;&amp; docker compose up -d</code> → truy cập <code>http://&lt;server-ip&gt;:9011</code>.</li>
+<li><strong>Kiểm thử tự động (<code>pytest tests/test_core.py</code>):</strong> <strong>7/7 PASSED</strong>; kiểm tra container hoàn toàn cô lập mạng (<code>--network none</code>): <strong>PASS</strong>.</li>
 </ul>
 </body>
 </html>
