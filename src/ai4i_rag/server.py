@@ -32,6 +32,11 @@ class AskRequest(BaseModel):
         default=None,
         description="Optional override: single_choice | multi_choice | true_false",
     )
+    image_base64: str | None = Field(
+        default=None,
+        description="Optional original question image for true Multimodal Visual-RAG when diagram/chart is present",
+    )
+    mime_type: str = Field(default="image/png")
 
 
 class OCRRequest(BaseModel):
@@ -126,6 +131,8 @@ async def _handle_ask(req: AskRequest) -> dict[str, Any]:
             question=req.question,
             options=req.options,
             question_type=req.question_type,
+            image_base64=req.image_base64,
+            mime_type=req.mime_type,
         )
         return asdict(res)
     except Exception as exc:
@@ -161,7 +168,11 @@ async def api_ocr(req: OCRRequest) -> dict[str, Any]:
 
     resp: dict[str, Any] = {"raw_text": raw_text, "ocr_latency_sec": ocr_sec}
     if req.auto_solve and raw_text and state.solver:
-        res = await state.solver.solve(raw_text=raw_text)
+        res = await state.solver.solve(
+            raw_text=raw_text,
+            image_base64=req.image_base64,
+            mime_type=req.mime_type,
+        )
         resp["solve_result"] = asdict(res)
     return resp
 

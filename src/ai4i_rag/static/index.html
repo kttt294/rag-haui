@@ -122,6 +122,8 @@
 let timerHandle = null;
 let samples = [];
 let roundStart = null;
+let lastImageDataUrl = null;
+let lastImageMime = 'image/png';
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -145,6 +147,8 @@ function stopTimer(overrideSec) {
 function clearAll() {
   document.getElementById('qInput').value = '';
   document.getElementById('imgPreview').style.display = 'none';
+  lastImageDataUrl = null;
+  lastImageMime = 'image/png';
   document.getElementById('ocrStatus').innerHTML = '📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)';
   document.getElementById('timer').textContent = '0.0s / 90s';
 }
@@ -178,6 +182,8 @@ async function loadSamples() {
 
 function fillSample(idx) {
   if (!samples[idx]) return;
+  lastImageDataUrl = null;
+  document.getElementById('imgPreview').style.display = 'none';
   document.getElementById('qInput').value = samples[idx].raw_text;
 }
 
@@ -186,6 +192,8 @@ function handleFile(file) {
   const reader = new FileReader();
   reader.onload = async () => {
     const dataUrl = reader.result;
+    lastImageDataUrl = dataUrl;
+    lastImageMime = file.type || 'image/png';
     const prev = document.getElementById('imgPreview');
     prev.src = dataUrl;
     prev.style.display = 'inline-block';
@@ -236,10 +244,15 @@ async function solve(keepTimer) {
   if (!keepTimer) startTimer();
 
   try {
+    const askPayload = {raw_text: text};
+    if (lastImageDataUrl) {
+      askPayload.image_base64 = lastImageDataUrl;
+      askPayload.mime_type = lastImageMime;
+    }
     const resp = await fetch('/api/ask', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({raw_text: text})
+      body: JSON.stringify(askPayload)
     });
     const d = await resp.json();
     if (!resp.ok) throw new Error(d.detail || 'Server error');
@@ -266,6 +279,7 @@ async function solve(keepTimer) {
         <span class="badge">Tin cậy: ${(d.confidence * 100).toFixed(0)}% (${esc(d.consensus_detail)})</span>
         <span class="badge">Suy luận: ${d.latency_sec}s / 90s</span>
         ${d.needs_calculation ? '<span class="badge ok">Nhánh Tính toán</span>' : ''}
+        ${d.used_image ? '<span class="badge ok">Multimodal VLM-RAG</span>' : ''}
         ${d.escalated ? '<span class="badge warn">Đã mở rộng ngữ cảnh</span>' : ''}
       </div>
       <div style="margin-top:10px;">

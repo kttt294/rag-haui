@@ -36,6 +36,17 @@ def split_thinking(raw: str) -> LLMGeneration:
     return LLMGeneration(content=raw, thinking="", raw_content=raw)
 
 
+def normalize_image_data_url(image_base64: str, mime_type: str = "image/png") -> str:
+    """Normalize raw base64 or data URL into a valid data:<mime>;base64,... URL."""
+    b64_clean = image_base64.strip()
+    if b64_clean.startswith("data:") and "," in b64_clean:
+        header, b64_clean = b64_clean.split(",", 1)
+        m_mime = re.search(r"data:([^;]+)", header)
+        if m_mime:
+            mime_type = m_mime.group(1)
+    return f"data:{mime_type};base64,{b64_clean}"
+
+
 class LocalVLLMClient:
     """Calls local offline vLLM server on 127.0.0.1:8000 with batched n-way Self-Consistency."""
 
@@ -73,17 +84,26 @@ class LocalVLLMClient:
         max_tokens: int | None = None,
         timeout_sec: float = 55.0,
         enable_thinking: bool = False,
+        image_url: str | None = None,
     ) -> list[LLMGeneration]:
-        """Generate n parallel completions in a single batched GPU call on L40S."""
+        """Generate n parallel completions in a single batched GPU call on L40S (text or multimodal)."""
         temp = self.cfg.llm_temperature if temperature is None else temperature
         if n == 1 and temperature is None:
             temp = 0.2
         default_max = self.cfg.llm_max_tokens if enable_thinking else 768
+        user_content: str | list[dict] = (
+            [
+                {"type": "image_url", "image_url": {"url": image_url}},
+                {"type": "text", "text": user_prompt},
+            ]
+            if image_url
+            else user_prompt
+        )
         payload = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
+                {"role": "user", "content": user_content},
             ],
             "n": max(1, n),
             "temperature": temp,
@@ -109,25 +129,21 @@ class LocalVLLMClient:
         self,
         image_base64: str,
         mime_type: str = "image/png",
-        timeout_sec: float = 20.0,
+        timeout_sec: float = 25.0,
     ) -> tuple[str, float]:
-        """Native VLM OCR (0 extra params via Qwen3.5-4B, non-thinking fast mode ~1.5s on L40S)."""
+        """Native VLM OCR (0 extra params via Qwen3.5-4B, non-thinking fast mode ~2-4s on L40S)."""
         t0 = time.perf_counter()
-        # Strip optional data URL prefix if pasted directly from browser canvas/FileReader
-        b64_clean = image_base64.strip()
-        if b64_clean.startswith("data:") and "," in b64_clean:
-            header, b64_clean = b64_clean.split(",", 1)
-            m_mime = re.search(r"data:([^;]+)", header)
-            if m_mime:
-                mime_type = m_mime.group(1)
+        data_url = normalize_image_data_url(image_base64, mime_type)
 
         ocr_prompt = (
             "Chép NGUYÊN VĂN chính xác 100% câu hỏi trắc nghiệm và tất cả các phương án A, B, C, D trong ảnh "
-            "(bỏ qua dòng tiêu đề thừa như 'CÂU HỎI #...' nếu bị lặp lại ngay trước 'Câu X.'). "
-            "Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω), dấu phẩy thập phân "
+            "(bỏ qua dòng tiêu đề thừa như 'CÂU HỎI #...' hoặc thanh tiêu đề trình duyệt). "
+            "Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω, ≈), dấu phẩy thập phân "
             "và nhãn loại câu hỏi trong ngoặc như (Chọn 1 đáp án), (Chọn nhiều đáp án), (Đúng/sai). "
-            "Nếu câu hỏi có kèm hình vẽ/sơ đồ/bảng biểu quan trọng, mô tả ngắn gọn nội dung hình/bảng ngay bên dưới câu hỏi trong [HÌNH]. "
-            "CHỈ xuất nguyên văn câu hỏi và các phương án, không giải thích hay bình luận."
+            "Nếu câu hỏi có kèm HÌNH VẼ / SƠ ĐỒ / ĐỒ THỊ / GIẢN ĐỒ / BẢNG BIỂU, hãy mô tả THẬT CHI TIẾT trong thẻ [HÌNH: ...] ngay dưới câu hỏi:\n"
+            "- Nếu là ĐỒ THỊ / BIỂU ĐỒ: ghi rõ tên trục tung, trục hoành, các mốc chia, tên từng đường cong, và đọc chính xác GIÁ TRỊ TRỤC TUNG (y) của từng đường cong tại các mốc quan trọng (đặc biệt tại mốc mà câu hỏi đang hỏi).\n"
+            "- Nếu là SƠ ĐỒ MẠNG / KIẾN TRÚC / GIẢN ĐỒ BIT: liệt kê rõ từng khối, từng mũi tên và GẮN ĐÚNG nhãn/thông số khoảng cách/bit với đúng mũi tên đó (phân biệt rõ tổng chiều dài nhánh bus với khoảng cách giữa 2 trạm).\n"
+            "CHỈ xuất nguyên văn câu hỏi, thẻ [HÌNH: ...] (nếu có hình) và các phương án; KHÔNG giải hay chọn đáp án."
         )
         payload = {
             "model": self.model,
@@ -135,13 +151,13 @@ class LocalVLLMClient:
                 {
                     "role": "user",
                     "content": [
-                        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64_clean}"}},
+                        {"type": "image_url", "image_url": {"url": data_url}},
                         {"type": "text", "text": ocr_prompt},
                     ],
                 }
             ],
             "temperature": 0.0,
-            "max_tokens": 512,
+            "max_tokens": 1024,
             "chat_template_kwargs": {"enable_thinking": False},
         }
         r = await self._client.post("/chat/completions", json=payload, timeout=timeout_sec)

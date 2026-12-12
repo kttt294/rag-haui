@@ -95,13 +95,17 @@ Tất cả mô hình dùng trong giai đoạn suy luận (từ lúc nhận ảnh
   * Multi-choice (Câu 2 & Câu 6): `2/2` (100%, chọn đủ cả `['A', 'B', 'C']`)
   * True/False (Câu 9 & Câu 10 — bắt đúng câu bẫy): `2/2` (100%)
 
-### 5.3. Thực nghiệm Đối đầu OCR Màn hình Câu hỏi BTC (5 ảnh giả lập có `→`, `v²`, `√v`, `ε = 2,3`, `μs`)
+### 5.3. Thực nghiệm Đối đầu OCR & Multimodal Visual-RAG trên NVIDIA L40S 48GB thật
 
-| Bộ OCR | Độ khớp trung bình | Ký hiệu toán học | Tiếng Việt có dấu | Tham số thêm |
-| :--- | :---: | :---: | :---: | :---: |
-| `PaddleOCR (PP-OCRv5)` | 77.2% | Tốt | ❌ Mất nhiều dấu tiếng Việt | +0.02B |
-| `EasyOCR (vi+en)` | 68.8% | ❌ Hỏng ký hiệu (`ε→€`, `μs→Hs`, `√v→Vv`) | Khá | +0.03B |
-| **`Qwen/Qwen3.5-4B` *(Native VLM)*** | **100.00% (5/5 = 100%)** | **✅ Chính xác 100%** | **✅ 0 lỗi dấu** | **+0.00B** |
+| Bộ OCR / Chế độ | Độ khớp văn bản & ký hiệu toán (`ε, μs, v², √v`) | Đọc sơ đồ kiến trúc + đồ thị 5 đường cong + giản đồ bit (đã xóa tên hình) | Tham số thêm |
+| :--- | :---: | :---: | :---: |
+| `PaddleOCR (PP-OCRv5)` | 77.2% *(mất nhiều dấu tiếng Việt)* | ❌ Không đọc được sơ đồ/đồ thị | +0.02B |
+| `EasyOCR (vi+en)` | 68.8% *(hỏng `ε→€`, `μs→Hs`, `√v→Vv`)* | ❌ Không đọc được sơ đồ/đồ thị | +0.03B |
+| **`Qwen/Qwen3.5-4B` *(Multimodal Visual-RAG)*** | **100.00% (5/5 = 100%, 2.63s trên L40S)** | **✅ 3/3 (100%)** *(đọc tọa độ đồ thị chuẩn tới 2 chữ số `0,25 / 0,83`, phân tách chính xác `10m` vs `1,5m`)* | **+0.00B** |
+
+* **Đo đạc phần cứng trực tiếp trên NVIDIA L40S 48GB (`46,068 MiB`):**
+  * Tổng VRAM cố định khi nạp đủ cả 3 model (`vLLM` Full BF16 + `Embedding-0.6B` + `Reranker-0.6B`): **`34,701 MiB / 46,068 MiB` (`75.3%`, dư `11.1 GiB` trống)**.
+  * Tốc độ giải thực tế trên L40S (Two-Speed Adaptive Reasoning): **`2.6–4.6s` OCR** + **`11s` giải đầy đủ (`n=5` voting + Python Sandbox)**, đạt **`13/13 (100%)`** trên toàn bộ bộ test thực chiến (5 ảnh đề chữ/công thức + 5 câu text khó + 3 ảnh sơ đồ/đồ thị/giản đồ xóa tên hình).
 
 ### 5.4. Kiểm thử trên Bộ Golden Benchmark 200 câu hỏi khó (`synthetic_golden_200.json`)
 Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit không thinking (`n=1`, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật **Full BF16 + Thinking + `n=5` + 32K context** trên L40S 48GB):
@@ -117,9 +121,9 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 ---
 
 ## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
-* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v2` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (không CDN ngoài, hỗ trợ `Ctrl+V` OCR ảnh) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v3` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (không CDN ngoài, hỗ trợ `Ctrl+V` OCR ảnh + **Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
 * **Kiến trúc 2-service trong `docker-compose.yml` (cô lập hoàn toàn khi dùng chung server BTC):**
-  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v2`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
+  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v3`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
   * `vllm` (`vllm/vllm-openai:latest`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
 * **Hướng dẫn triển khai & Địa chỉ truy cập cho BTC:**
   * Lệnh chạy (1 dòng): `docker compose pull && docker compose up -d`

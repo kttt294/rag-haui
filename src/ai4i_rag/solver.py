@@ -18,13 +18,17 @@ from collections import Counter
 from dataclasses import dataclass, field
 
 from .config import Settings
-from .llm_client import LLMGeneration, LocalVLLMClient
+from .llm_client import LLMGeneration, LocalVLLMClient, normalize_image_data_url
 from .parser import ParsedQuestion, parse_question
 from .retriever import HybridRetriever, RetrievedContext
 from .sandbox import SandboxResult, run_python_math
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL | re.IGNORECASE)
 _PYTHON_BLOCK_RE = re.compile(r"```python\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
+_VISUAL_CUE_RE = re.compile(
+    r"\[hình|hình\s+dưới|hình\s+bên|sơ\s+đồ|đồ\s+thị|biểu\s+đồ|giản\s+đồ|quan\s+sát",
+    flags=re.IGNORECASE,
+)
 
 
 @dataclass
@@ -41,6 +45,7 @@ class SolveResult:
     python_code: str | None = None
     python_output: str | None = None
     escalated: bool = False
+    used_image: bool = False
     latency_sec: float = 0.0
 
 
@@ -262,14 +267,23 @@ class AdaptiveRAGSolver:
         self.retriever = retriever
         self.llm = llm
 
-    def _format_user_prompt(self, pq: ParsedQuestion, ctx: RetrievedContext) -> str:
+    def _format_user_prompt(self, pq: ParsedQuestion, ctx: RetrievedContext, has_image: bool = False) -> str:
         opts_text = "\n".join(f"{k}. {v}" for k, v in pq.options.items())
+        visual_note = (
+            "\n\n=== LƯU Ý QUAN TRỌNG VỀ ẢNH ĐÍNH KÈM ===\n"
+            "Ảnh gốc của câu hỏi (kèm sơ đồ/đồ thị/giản đồ) được đính kèm trực tiếp ở đầu tin nhắn này. "
+            "Hãy QUAN SÁT TRỰC TIẾP trên ảnh gốc (đọc chính xác tọa độ từng đường cong trên đồ thị, "
+            "đọc chính xác từng mũi tên và thông số gắn với đúng nhánh/đoạn trên sơ đồ) kết hợp đối chiếu "
+            "với tài liệu giáo trình truy xuất ở trên để chọn đáp án chính xác tuyệt đối — KHÔNG tin mù quáng mô tả tóm tắt nếu khác ảnh gốc!"
+            if has_image
+            else ""
+        )
         return (
             f"=== TÀI LIỆU GIÁO TRÌNH TRUY XUẤT ===\n{ctx.formatted_context}\n\n"
             f"=== CÂU HỎI CẦN GIẢI ===\n"
             f"Loại câu hỏi: ({pq.question_type_label})\n"
             f"Câu hỏi: {pq.question}\n"
-            f"Các phương án:\n{opts_text}"
+            f"Các phương án:\n{opts_text}{visual_note}"
         )
 
     async def _run_calculation_branch(
@@ -279,9 +293,10 @@ class AdaptiveRAGSolver:
         n_runs: int,
         remaining_sec: float,
         enable_thinking: bool = False,
+        image_url: str | None = None,
     ) -> tuple[list[tuple[list[str], dict[str, bool], str, bool]], str | None, str | None]:
         """Two-step Program-of-Thought: (1) generate & run Python sandbox, (2) grounded final selection."""
-        base_prompt = self._format_user_prompt(pq, ctx)
+        base_prompt = self._format_user_prompt(pq, ctx, has_image=bool(image_url))
         code_n = min(3, max(1, n_runs))
         code_gens = await self.llm.generate_batch(
             system_prompt=_SYS_CALC_CODE,
@@ -291,6 +306,7 @@ class AdaptiveRAGSolver:
             max_tokens=1536 if enable_thinking else 640,
             timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
             enable_thinking=enable_thinking,
+            image_url=image_url,
         )
 
         exec_reports: list[str] = []
@@ -358,6 +374,7 @@ class AdaptiveRAGSolver:
         remaining_sec: float,
         escalated: bool = False,
         enable_thinking: bool = False,
+        image_url: str | None = None,
     ) -> tuple[list[str], float, str, str, bool, RetrievedContext]:
         """Decompose (Chọn nhiều đáp án) into 4 parallel independent True/False option verifications.
 
@@ -395,6 +412,7 @@ class AdaptiveRAGSolver:
                 max_tokens=1536 if enable_thinking else 512,
                 timeout_sec=min(50.0, max(15.0, remaining_sec)),
                 enable_thinking=enable_thinking,
+                image_url=image_url,
             )
             yes_votes = 0
             insuff_votes = 0
@@ -465,9 +483,17 @@ class AdaptiveRAGSolver:
         question: str | None = None,
         options: dict[str, str] | None = None,
         question_type: str | None = None,
+        image_base64: str | None = None,
+        mime_type: str = "image/png",
     ) -> SolveResult:
         t0 = time.perf_counter()
         pq = parse_question(raw_text=raw_text, question=question, options=options, question_type=question_type)
+
+        # True Multimodal Visual-RAG: attach the original screenshot directly to Qwen3.5-4B solver
+        # ONLY when the question actually references a diagram, chart, figure, or timing graph!
+        probe_text = f"{raw_text or ''} {question or ''}"
+        use_visual = bool(image_base64 and _VISUAL_CUE_RE.search(probe_text))
+        image_url = normalize_image_data_url(image_base64, mime_type) if use_visual and image_base64 else None
 
         # Pass 1: Precision Option-Aware Hybrid Retrieval
         ctx = self.retriever.retrieve(pq, escalated=False)
@@ -478,26 +504,43 @@ class AdaptiveRAGSolver:
         py_out: str | None = None
         escalated = False
 
-        if pq.needs_calculation:
+        # For visual diagram/chart questions, don't force Python math unless explicit compute cues appear
+        run_calc = pq.needs_calculation
+        if use_visual and run_calc:
+            explicit_compute = bool(
+                re.search(r"tỷ\s*số|nhồi\s*bit|bit\s*stuff|crc|tính\s+|công\s*thức|chu\s*kỳ\s*bit", pq.question, re.IGNORECASE)
+            )
+            if not explicit_compute:
+                run_calc = False
+
+        if run_calc:
             runs, py_code, py_out = await self._run_calculation_branch(
-                pq, ctx, n_runs=n_runs, remaining_sec=rem, enable_thinking=False
+                pq, ctx, n_runs=n_runs, remaining_sec=rem, enable_thinking=False, image_url=image_url
             )
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
         elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
             # Decomposed parallel per-option True/False verification (eliminates crowding & under-selection!)
             answers, conf, consensus_str, expl, insuff, ctx = await self._solve_multi_choice_decomposed(
-                pq, ctx, n_runs=n_runs, remaining_sec=rem, escalated=False, enable_thinking=False
+                pq,
+                ctx,
+                n_runs=n_runs,
+                remaining_sec=rem,
+                escalated=False,
+                enable_thinking=use_visual,
+                image_url=image_url,
             )
         else:
             sys_prompt = _SYS_TRUE_FALSE if pq.question_type == "true_false" else _SYS_SINGLE
+            pass1_n = min(3, n_runs) if use_visual else n_runs
             gens = await self.llm.generate_batch(
                 system_prompt=sys_prompt,
-                user_prompt=self._format_user_prompt(pq, ctx),
-                n=n_runs,
-                temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                max_tokens=768,
-                timeout_sec=min(45.0, rem),
-                enable_thinking=False,
+                user_prompt=self._format_user_prompt(pq, ctx, has_image=use_visual),
+                n=pass1_n,
+                temperature=(0.3 if use_visual else self.cfg.llm_temperature) if pass1_n > 1 else 0.1,
+                max_tokens=1536 if use_visual else 768,
+                timeout_sec=min(50.0 if use_visual else 45.0, rem),
+                enable_thinking=use_visual,
+                image_url=image_url,
             )
             runs = [_parse_single_generation(g, pq) for g in gens]
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
@@ -509,27 +552,34 @@ class AdaptiveRAGSolver:
             try:
                 escalated = True
                 ctx_wide = self.retriever.retrieve(pq, escalated=True)
-                if pq.needs_calculation:
+                if run_calc:
                     runs2, py_code2, py_out2 = await self._run_calculation_branch(
-                        pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, enable_thinking=True
+                        pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, enable_thinking=True, image_url=image_url
                     )
                     if py_code2:
                         py_code, py_out = py_code2, py_out2
                     ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
                 elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
                     ans2, conf2, cons2, expl2, _, ctx_wide = await self._solve_multi_choice_decomposed(
-                        pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, escalated=True, enable_thinking=True
+                        pq,
+                        ctx_wide,
+                        n_runs=min(3, n_runs),
+                        remaining_sec=rem2,
+                        escalated=True,
+                        enable_thinking=True,
+                        image_url=image_url,
                     )
                 else:
                     sys_prompt = _SYS_TRUE_FALSE if pq.question_type == "true_false" else _SYS_SINGLE
                     gens2 = await self.llm.generate_batch(
                         system_prompt=sys_prompt,
-                        user_prompt=self._format_user_prompt(pq, ctx_wide),
+                        user_prompt=self._format_user_prompt(pq, ctx_wide, has_image=use_visual),
                         n=min(3, n_runs),
                         temperature=0.4,
                         max_tokens=1536,
                         timeout_sec=min(45.0, rem2 - 2.0),
                         enable_thinking=True,
+                        image_url=image_url,
                     )
                     runs2 = [_parse_single_generation(g, pq) for g in gens2]
                     ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
@@ -560,7 +610,7 @@ class AdaptiveRAGSolver:
             answer_display=ans_display,
             question_type=pq.question_type,
             question_type_label=pq.question_type_label,
-            needs_calculation=pq.needs_calculation,
+            needs_calculation=run_calc,
             confidence=conf,
             consensus_detail=consensus_str,
             explanation=expl,
@@ -568,5 +618,6 @@ class AdaptiveRAGSolver:
             python_code=py_code,
             python_output=py_out,
             escalated=escalated,
+            used_image=use_visual,
             latency_sec=round(time.perf_counter() - t0, 2),
         )
