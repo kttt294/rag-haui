@@ -1,9 +1,10 @@
 services:
   ai4i-rag:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Replace <DOCKERHUB_USERNAME> with your Docker Hub username (or run scripts/build_and_push_dockerhub.ps1)
+    image: ${DOCKER_IMAGE:-DOCKERHUB_USERNAME/ai4i-rag-team-9011:v1}
     container_name: ai4i-rag-team-9011
+    platform: linux/amd64
+    shm_size: "8gb"
     ports:
       - "9011:9011"
     environment:

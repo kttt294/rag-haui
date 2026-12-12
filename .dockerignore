@@ -1,0 +1,20 @@
+# Keep Docker build context & final image minimal, clean, and audit-compliant
+.git/
+.gitignore
+.gitattributes
+.pytest_cache/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.pdf
+*.docx
+data/pages/
+data/ocr_raw/
+data/benchmark/eval_*.json
+docs/
+tests/
+# Exclude any unused downloaded models or HF download caches
+models/**/.cache/
+models/Qwen__Qwen3-4B-Thinking-2507/
