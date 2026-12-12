@@ -40,17 +40,19 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu12
       "sentencepiece>=0.2.0" \
       "huggingface-hub>=0.27.0"
 
-# Copy application source, pre-built offline knowledge base & vector/BM25 indices
-COPY src/ /app/src/
-COPY scripts/ /app/scripts/
+# Copy ONLY the exact 3 audited <=7B models FIRST so code edits reuse the 12GB model layer cache!
+COPY models/Qwen__Qwen3.5-4B/ /app/models/Qwen__Qwen3.5-4B/
+COPY models/Qwen__Qwen3-Embedding-0.6B/ /app/models/Qwen__Qwen3-Embedding-0.6B/
+COPY models/Qwen__Qwen3-Reranker-0.6B/ /app/models/Qwen__Qwen3-Reranker-0.6B/
+
+# Copy pre-built offline knowledge base & vector/BM25 indices
 COPY data/processed/ /app/data/processed/
 COPY data/index/ /app/data/index/
 COPY data/benchmark/sample_10_official.json /app/data/benchmark/sample_10_official.json
 
-# Copy ONLY the exact 3 audited <=7B models (4.6599B + 0.5958B + 0.5958B = 5.8514B <= 7.0B)
-COPY models/Qwen__Qwen3.5-4B/ /app/models/Qwen__Qwen3.5-4B/
-COPY models/Qwen__Qwen3-Embedding-0.6B/ /app/models/Qwen__Qwen3-Embedding-0.6B/
-COPY models/Qwen__Qwen3-Reranker-0.6B/ /app/models/Qwen__Qwen3-Reranker-0.6B/
+# Copy application source & scripts LAST for instant code-only rebuilds
+COPY src/ /app/src/
+COPY scripts/ /app/scripts/
 
 COPY entrypoint.sh /app/entrypoint.sh
 

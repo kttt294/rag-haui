@@ -27,7 +27,7 @@ app = modal.App(APP_NAME)
 
 # Pull our exact public Docker Hub image (5.8514B <= 7B) and add vLLM on Modal's cloud builder
 l40s_image = (
-    modal.Image.from_registry("kttt294/ai4i-rag-team-9011:v1")
+    modal.Image.from_registry("kttt294/ai4i-rag-team-9011:v2")
     .apt_install("build-essential", "libgomp1")
     .pip_install("vllm>=0.17.0")
     .env(

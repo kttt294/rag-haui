@@ -15,6 +15,7 @@ data/ocr_raw/
 data/benchmark/eval_*.json
 docs/
 tests/
+demo_samples/
 # Exclude any unused downloaded models or HF download caches
 models/**/.cache/
 models/Qwen__Qwen3-4B-Thinking-2507/

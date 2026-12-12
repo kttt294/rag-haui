@@ -57,7 +57,7 @@ python scripts/04_build_index.py
 
 ### Bước 3: Triển khai nhanh bằng Docker Hub + Docker Compose (Port `9011`, 100% Offline lúc thi)
 
-Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v1`** (và `:latest`).
+Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v2`** (và `:latest`).
 
 ```bash
 # Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml):

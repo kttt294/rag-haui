@@ -117,9 +117,9 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 ---
 
 ## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
-* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v1` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (không CDN ngoài, hỗ trợ `Ctrl+V` OCR ảnh) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v2` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (không CDN ngoài, hỗ trợ `Ctrl+V` OCR ảnh) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
 * **Kiến trúc 2-service trong `docker-compose.yml` (cô lập hoàn toàn khi dùng chung server BTC):**
-  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v1`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
+  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v2`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
   * `vllm` (`vllm/vllm-openai:latest`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
 * **Hướng dẫn triển khai & Địa chỉ truy cập cho BTC:**
   * Lệnh chạy (1 dòng): `docker compose pull && docker compose up -d`
