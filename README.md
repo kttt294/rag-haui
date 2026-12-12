@@ -65,10 +65,11 @@ docker compose pull
 docker compose up -d
 ```
 
-Truy cập giao diện thi đấu trực tiếp (không dùng CDN ngoài, 100% offline, hỗ trợ `Ctrl+V` dán ảnh chụp màn hình câu hỏi để OCR tự động):
-- **Arena Web UI:** `http://<server-ip>:9011/`
-- **Health & Audit:** `http://<server-ip>:9011/health`
-- **REST API:** `POST http://<server-ip>:9011/api/ask` (alias: `/predict`, `/answer`), `POST http://<server-ip>:9011/api/ocr`
+Truy cập giao diện thi đấu trực tiếp (**1 tab trình duyệt duy nhất để chia sẻ màn hình**, không dùng CDN ngoài, 100% offline, hỗ trợ `Ctrl+V` dán ảnh chụp màn hình câu hỏi để OCR tự động):
+- **Địa chỉ giao diện UI thi đấu (cổng duy nhất mở ra host):** `http://<IP_SERVER_BTC>:9011/` *(hoặc `http://localhost:9011/`)*
+- **Địa chỉ kiểm tra trạng thái & kiểm toán `≤ 7B`:** `http://<IP_SERVER_BTC>:9011/health`
+- **REST API nội bộ/tích hợp:** `POST http://<IP_SERVER_BTC>:9011/api/ask` (alias: `/predict`, `/answer`), `POST http://<IP_SERVER_BTC>:9011/api/ocr`
+- **Cam kết cô lập cổng khi dùng chung hạ tầng BTC:** Chỉ mở duy nhất cổng được BTC cấp **`9011:9011`** ra máy chủ; container `vllm` chạy hoàn toàn trong mạng nội bộ Docker (`http://vllm:8000/v1`, **KHÔNG expose cổng 8000 hay bất kỳ cổng phổ biến nào như 80/3000/5000/8080 ra host**); tên container đều gắn hậu tố riêng `team-9011` (`ai4i-rag-team-9011`, `ai4i-vllm-team-9011`).
 
 ### Bước 4: Chấm điểm Benchmark tự động
 ```bash
