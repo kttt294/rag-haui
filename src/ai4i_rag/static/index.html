@@ -44,7 +44,21 @@
     width: 100%; min-height: 190px; resize: vertical; background: #09101d; color: var(--text);
     border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
   }
-  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea:focus, input.scratch:focus { outline: none; border-color: var(--accent); }
+  .scratch-box {
+    margin-top: 12px; padding: 10px 12px; background: #09101d;
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .scratch-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    flex-wrap: wrap; margin-bottom: 6px;
+  }
+  .scratch-row { display: flex; gap: 8px; align-items: center; }
+  input.scratch {
+    flex: 1; background: var(--card); color: #fde68a; border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 14px;
+    font-family: Consolas, "Courier New", monospace; letter-spacing: 1px;
+  }
   .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
   button {
     cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600;
@@ -111,6 +125,19 @@
         <span class="timer" id="timer">0.0s / 90s</span>
       </div>
 
+      <div class="scratch-box">
+        <div class="scratch-head">
+          <div class="label" style="margin:0;">3. Ô ghi nháp tạm (gõ chuỗi bit dài / số liệu trong lúc chờ OCR)</div>
+          <span class="muted" id="scratchMeta" style="font-size:11.5px;font-family:Consolas,monospace;"></span>
+        </div>
+        <div class="scratch-row">
+          <input type="text" id="scratchInput" class="scratch" autocomplete="off" spellcheck="false"
+            placeholder="Nhập tạm VD: 1011111011111 (không bị xóa khi OCR xong — bấm Copy để dán vào ô trên)">
+          <button type="button" class="secondary" id="copyScratchBtn" onclick="copyScratch()">Copy</button>
+          <button type="button" class="secondary" onclick="clearScratch()">Xóa</button>
+        </div>
+      </div>
+
       <div style="margin-top:14px;">
         <div class="label">10 Câu hỏi mẫu chính thức của BTC (nhấn để điền nhanh)</div>
         <div class="samples" id="sampleBtns"></div>
@@ -150,9 +177,47 @@ function stopTimer(overrideSec) {
   document.getElementById('timer').textContent = `${sec}s / 90s`;
 }
 
+function updateScratchMeta() {
+  const val = document.getElementById('scratchInput').value;
+  const metaEl = document.getElementById('scratchMeta');
+  if (!val) { metaEl.textContent = ''; return; }
+  const trimmed = val.trim();
+  if (/^[01\s]+$/.test(trimmed)) {
+    const bits = trimmed.replace(/\s+/g, '');
+    const runs = (bits.match(/1+/g) || []).map(r => r.length);
+    metaEl.textContent = `${bits.length} bit · cụm '1': [${runs.join(', ') || 0}]`;
+  } else {
+    metaEl.textContent = `${val.length} ký tự`;
+  }
+}
+
+function copyScratch() {
+  const el = document.getElementById('scratchInput');
+  const btn = document.getElementById('copyScratchBtn');
+  if (!el.value) return;
+  el.select();
+  el.setSelectionRange(0, el.value.length);
+  const done = () => {
+    btn.textContent = '✓ Đã copy';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1000);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(el.value).then(done).catch(() => { document.execCommand('copy'); done(); });
+  } else {
+    document.execCommand('copy');
+    done();
+  }
+}
+
+function clearScratch() {
+  document.getElementById('scratchInput').value = '';
+  updateScratchMeta();
+}
+
 function clearAll() {
   document.getElementById('qInput').value = '';
   document.getElementById('qTypeSelect').value = '';
+  clearScratch();
   document.getElementById('imgPreview').style.display = 'none';
   lastImageDataUrl = null;
   lastImageMime = 'image/png';
@@ -375,6 +440,7 @@ dz.addEventListener('drop', (e) => {
 document.getElementById('qInput').addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') solve();
 });
+document.getElementById('scratchInput').addEventListener('input', updateScratchMeta);
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') clearAll();
 });

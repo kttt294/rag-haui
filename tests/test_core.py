@@ -347,6 +347,7 @@ def test_fastapi_server_routes(monkeypatch):
         assert r_ui.status_code == 200
         assert "Port 9011" in r_ui.text
         assert "Ctrl+V" in r_ui.text
+        assert "scratchInput" in r_ui.text
 
         # Test /api/ocr endpoint with mocked native VLM OCR
         server.state.llm.ocr_question_image = AsyncMock(return_value=("Câu 3. (Chọn 1 đáp án) TB = 1 / v", 1.25))
