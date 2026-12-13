@@ -381,25 +381,29 @@ class HybridRetriever:
                 keep_main = max(2, top_k - len(guaranteed))
                 reranked = reranked[:keep_main] + guaranteed
 
-        # 4. Parent Section Expansion (deduplicate by parent_id while keeping best score & clean order)
+        # 4. Parent Section Expansion (deduplicate compact full parents; preserve sibling chunks for >4200-char sections)
         selected_passages: list[dict] = []
         seen_parents: set[str] = set()
+        seen_chunks: set[str] = set()
         total_chars = 0
         max_chars = int(self.cfg.max_context_chars * (1.8 if escalated else 1.0))
 
         for cid, score in reranked:
             chk = self.chunks[cid]
             pid = chk.get("parent_id", cid)
-            if pid in seen_parents:
+            if pid in seen_parents or cid in seen_chunks:
                 continue
-            seen_parents.add(pid)
             parent = self.sections.get(pid)
-            # Use full parent section if compact enough; otherwise use the focused child chunk
+            # Use full parent section if compact enough; otherwise keep distinct child chunks without blocking siblings
             if parent and len(parent.get("text", "")) <= 4200:
+                seen_parents.add(pid)
+                is_full_parent = True
                 body = parent["text"]
                 pages = parent.get("book_pages") or parent.get("pdf_pages") or []
                 breadcrumb = parent.get("breadcrumb", chk.get("breadcrumb", ""))
             else:
+                seen_chunks.add(cid)
+                is_full_parent = False
                 body = chk["text"]
                 pages = chk.get("book_pages") or chk.get("pdf_pages") or []
                 breadcrumb = chk.get("breadcrumb", "")
@@ -411,6 +415,7 @@ class HybridRetriever:
                 {
                     "chunk_id": cid,
                     "parent_id": pid,
+                    "is_full_parent": is_full_parent,
                     "breadcrumb": breadcrumb,
                     "book_pages": pages,
                     "pdf_pages": chk.get("pdf_pages", []),

@@ -176,6 +176,54 @@ def test_truncated_votes_ignored_and_tf_verdict_consistency():
     assert ans_tf == ["A"]
 
 
+def test_retriever_preserves_multiple_chunks_for_long_parent_section():
+    cfg = Settings(rerank_top_k=6, max_context_chars=16000)
+    retriever = HybridRetriever(cfg)
+    retriever.loaded = True
+    retriever.reranker = None
+    retriever.embedder = None
+    retriever.spec_tables = []
+    retriever.formula_bank = []
+
+    short_parent_text = "Mục 4.1.2 ngắn gọn về PROFIBUS-PA dùng truyền tải MBP-IS tốc độ 31,25 kbit/s."
+    long_parent_text = "Mục 4.3.5 DeviceNet rất dài. " + ("Nội dung mở rộng DeviceNet CAN. " * 200)
+    assert len(short_parent_text) <= 4200
+    assert len(long_parent_text) > 4200
+
+    retriever.sections = {
+        "sec_short": {"section_id": "sec_short", "breadcrumb": "4.1.2 PROFIBUS-PA", "book_pages": [120], "text": short_parent_text},
+        "sec_long": {"section_id": "sec_long", "breadcrumb": "4.3.5 DeviceNet", "book_pages": [180, 181], "text": long_parent_text},
+    }
+    retriever.chunks = {
+        "c_short_1": {"chunk_id": "c_short_1", "parent_id": "sec_short", "breadcrumb": "4.1.2 PROFIBUS-PA", "book_pages": [120], "pdf_pages": [135], "text": "PROFIBUS-PA tốc độ 31,25 kbit/s theo chuẩn MBP-IS."},
+        "c_short_2": {"chunk_id": "c_short_2", "parent_id": "sec_short", "breadcrumb": "4.1.2 PROFIBUS-PA", "book_pages": [120], "pdf_pages": [135], "text": "PROFIBUS-PA cấp nguồn trực tiếp qua dây bus MBP-IS."},
+        "c_long_1": {"chunk_id": "c_long_1", "parent_id": "sec_long", "breadcrumb": "4.3.5 DeviceNet", "book_pages": [180], "pdf_pages": [195], "text": "DeviceNet dùng giao thức CAN với tốc độ 125, 250, 500 kbit/s."},
+        "c_long_2": {"chunk_id": "c_long_2", "parent_id": "sec_long", "breadcrumb": "4.3.5 DeviceNet", "book_pages": [181], "pdf_pages": [196], "text": "DeviceNet hỗ trợ tối đa 64 nút mạng và chiều dài 500m ở 125 kbit/s."},
+    }
+    retriever.bm25 = TechnicalBM25().fit(
+        [
+            (cid, chk["breadcrumb"], "", chk["text"])
+            for cid, chk in retriever.chunks.items()
+        ]
+    )
+
+    # 1. Compact section (<= 4200 chars): 2 matching child chunks deduplicate to 1 full parent passage
+    pq_short = parse_question("Câu 1. (Chọn 1 đáp án) PROFIBUS-PA MBP-IS có tốc độ bao nhiêu?\nA. 31,25 kbit/s\nB. 12 Mbit/s")
+    ctx_short = retriever.retrieve(pq_short)
+    short_passages = [p for p in ctx_short.passages if p["parent_id"] == "sec_short"]
+    assert len(short_passages) == 1
+    assert short_passages[0]["is_full_parent"] is True
+    assert short_passages[0]["text"] == short_parent_text
+
+    # 2. Long section (> 4200 chars): BOTH matching sibling child chunks MUST be retained!
+    pq_long = parse_question("Câu 2. (Chọn 1 đáp án) DeviceNet có tốc độ và số nút tối đa bao nhiêu?\nA. 64 nút, 125/250/500 kbit/s\nB. 127 nút")
+    ctx_long = retriever.retrieve(pq_long)
+    long_passages = [p for p in ctx_long.passages if p["parent_id"] == "sec_long"]
+    assert len(long_passages) == 2
+    assert {p["chunk_id"] for p in long_passages} == {"c_long_1", "c_long_2"}
+    assert all(p["is_full_parent"] is False for p in long_passages)
+
+
 def test_fastapi_server_routes(monkeypatch):
     monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
     from ai4i_rag import server

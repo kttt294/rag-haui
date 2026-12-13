@@ -435,11 +435,18 @@ class AdaptiveRAGSolver:
             # Interleave: Top-2 option-specific passages first, then Top-3 shared question-overview passages!
             ordered = list(opt_ctx.passages[:2]) + list(base_ctx.passages[:3]) + list(opt_ctx.passages[2:4])
             for p in ordered:
-                pid = str(p.get("parent_id", p.get("chunk_id", "")))
-                if pid and pid in seen:
+                if p.get("is_full_parent", True) and p.get("parent_id"):
+                    dedup_key = f"parent:{p['parent_id']}"
+                elif p.get("chunk_id"):
+                    dedup_key = f"chunk:{p['chunk_id']}"
+                elif p.get("parent_id"):
+                    dedup_key = f"parent:{p['parent_id']}"
+                else:
+                    dedup_key = ""
+                if dedup_key and dedup_key in seen:
                     continue
-                if pid:
-                    seen.add(pid)
+                if dedup_key:
+                    seen.add(dedup_key)
                 txt = p.get("text", "")
                 if not txt:
                     continue
