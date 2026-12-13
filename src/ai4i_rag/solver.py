@@ -25,10 +25,8 @@ from .sandbox import SandboxResult, run_python_math
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL | re.IGNORECASE)
 _PYTHON_BLOCK_RE = re.compile(r"```python\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
-_VISUAL_CUE_RE = re.compile(
-    r"\[hình|hình\s+dưới|hình\s+bên|sơ\s+đồ|đồ\s+thị|biểu\s+đồ|giản\s+đồ|quan\s+sát",
-    flags=re.IGNORECASE,
-)
+# Strictly trigger Multimodal VLM-RAG ONLY when OCR actually emitted a non-empty embedded [HÌNH: ...] tag!
+_VISUAL_CUE_RE = re.compile(r"\[hình\s*:\s*(?!không\s+có\b)[^\]]{8,}", flags=re.IGNORECASE)
 
 
 @dataclass
@@ -88,29 +86,32 @@ QUY TẮC BẮT BUỘC:
 ```"""
 
 _SYS_TRUE_FALSE = """Bạn là chuyên gia Mạng truyền thông công nghiệp (giáo trình Hoàng Minh Sơn).
-Nhiệm vụ: Đánh giá câu ĐÚNG/SAI (`A. Đúng`, `B. Sai`) bám sát 100% tài liệu giáo trình.
-QUY TẮC DÒ BẪY & ĐỊNH DẠNG:
-- Kiểm tra kỹ mọi từ khóa phạm vi/phủ định/đối tượng ("chỉ", "cả hai", "chủ yếu", "duy nhất", "không", "điểm-điểm / nhiều điểm", "NRZ / Manchester", "nối tiếp / song song"). Chỉ cần 1 chi tiết sai so với giáo trình → chọn `["B"]` (Sai).
+Nhiệm vụ: Đánh giá khách quan xem phát biểu là ĐÚNG (`A`) hay SAI (`B`) so với tài liệu giáo trình.
+QUY TẮC BẮT BUỘC:
+- So sánh từng vế của phát biểu với đúng câu chữ trong tài liệu giáo trình:
+  * Nếu toàn bộ các vế đều khớp nghĩa với giáo trình → `verdict: "Đúng"`, `answers: ["A"]`.
+  * Nếu có bất kỳ chi tiết nào đảo ngược chiều bao hàm, sai đối tượng, sai phạm vi hoặc mâu thuẫn giáo trình → `verdict: "Sai"`, `answers: ["B"]`.
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
-- Xuất NGAY 1 khối ```json ... ``` duy nhất, đặt `explanation` TRƯỚC `answers`:
+- Đặt `explanation` rồi `verdict` (`"Đúng"` hoặc `"Sai"`) TRƯỚC `answers` để `answers` khớp tuyệt đối 100% với kết luận vừa viết:
 ```json
 {
-  "explanation": "Đối chiếu ngắn gọn <= 35 từ với câu gốc giáo trình (chỉ rõ điểm đúng hoặc bẫy sai)",
-  "answers": ["B"],
+  "explanation": "Đối chiếu ngắn gọn <= 35 từ với câu gốc giáo trình",
+  "verdict": "Đúng",
+  "answers": ["A"],
   "insufficient_context": false
 }
-```
-Lưu ý: `answers` BẮT BUỘC là `["A"]` (Đúng) hoặc `["B"]` (Sai)."""
+```"""
 
 _SYS_MULTI_SINGLE_OPT = """Bạn là chuyên gia Mạng truyền thông công nghiệp (giáo trình Hoàng Minh Sơn).
-Nhiệm vụ: Kiểm tra ĐỘC LẬP **CHỈ 1 PHƯƠNG ÁN DUY NHẤT** bên dưới có ĐÚNG với câu hỏi và tài liệu giáo trình hay không.
+Nhiệm vụ: Kiểm tra ĐỘC LẬP **CHỈ 1 PHƯƠNG ÁN DUY NHẤT** bên dưới có phải là MỘT đáp án ĐÚNG của câu hỏi chọn nhiều đáp án hay không.
 QUY TẮC BẮT BUỘC:
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
-- Nếu phương án liệt kê nhiều hệ thống/giao thức (ví dụ "A và B" hoặc "X, Y, Z"), kiểm tra từng cái trong tài liệu: TẤT CẢ đều thỏa mãn điều kiện câu hỏi thì `is_correct: true`; chỉ cần 1 cái sai hoặc không thỏa mãn thì `is_correct: false`.
-- Viết `reason` (ngắn <= 25 từ, trích dẫn chính xác sách) TRƯỚC `is_correct` để tránh tự mâu thuẫn:
+- LƯU Ý CỰC QUAN TRỌNG: Câu hỏi chọn nhiều đáp án thường chia một danh sách lớn (ví dụ 4 tiêu chí, 8 hệ thống bus, 3 dịch vụ) ra thành 4 phương án A, B, C, D khác nhau. Do đó, phương án đang kiểm tra **CHỈ CẦN LÀ MỘT PHẦN ĐÚNG / THUỘC NHÓM ĐƯỢC HỎI** là `is_correct: true` — TUYỆT ĐỐI KHÔNG bác bỏ chỉ vì phương án đơn lẻ này không liệt kê hết các mục nằm ở phương án khác!
+- Nếu bản thân phương án liệt kê nhiều tên (ví dụ "X, Y và Z"), kiểm tra từng tên trong phương án: TẤT CẢ các tên trong phương án đó đều thuộc nhóm câu hỏi yêu cầu → `is_correct: true`; chỉ đánh `false` khi có ít nhất 1 tên trong phương án SAI hoặc KHÔNG thuộc nhóm câu hỏi yêu cầu.
+- Viết `reason` (ngắn <= 30 từ, trích dẫn chính xác sách) TRƯỚC `is_correct`, và đảm bảo `is_correct` KHỚP TUYỆT ĐỐI với kết luận trong `reason` (không tự mâu thuẫn!):
 ```json
 {
-  "reason": "Trích dẫn ngắn gọn <= 25 từ từ tài liệu giáo trình",
+  "reason": "Trích dẫn ngắn gọn <= 30 từ từ tài liệu giáo trình",
   "is_correct": true,
   "insufficient_context": false
 }
@@ -160,7 +161,7 @@ def _extract_json_obj(text: str) -> dict | None:
             return None
 
 
-def _normalize_answers(raw_ans, valid_keys: list[str], qtype: str) -> list[str]:
+def _normalize_answers(raw_ans, valid_keys: list[str], qtype: str, allow_empty: bool = False) -> list[str]:
     if isinstance(raw_ans, str):
         letters = re.findall(r"\b([A-E])\b", raw_ans.upper())
     elif isinstance(raw_ans, list):
@@ -176,8 +177,12 @@ def _normalize_answers(raw_ans, valid_keys: list[str], qtype: str) -> list[str]:
     if qtype in ("single_choice", "true_false"):
         if dedup:
             return [dedup[0]]
+        if allow_empty:
+            return []
         return [valid_keys[0]] if valid_keys else ["A"]
-    return dedup or ([valid_keys[0]] if valid_keys else ["A"])
+    if dedup or allow_empty:
+        return dedup
+    return [valid_keys[0]] if valid_keys else ["A"]
 
 
 def _parse_single_generation(gen: LLMGeneration, pq: ParsedQuestion) -> tuple[list[str], dict[str, bool], str, bool]:
@@ -196,7 +201,14 @@ def _parse_single_generation(gen: LLMGeneration, pq: ParsedQuestion) -> tuple[li
                         option_verdicts[ku] = bool(v.get("is_correct", False))
                     else:
                         option_verdicts[ku] = bool(v)
-        ans = _normalize_answers(obj.get("answers"), valid_keys, pq.question_type)
+        ans = _normalize_answers(obj.get("answers"), valid_keys, pq.question_type, allow_empty=True)
+        # For true_false, enforce strict consistency with explicit "verdict" ("Đúng" -> A, "Sai" -> B)!
+        if pq.question_type == "true_false" and isinstance(obj.get("verdict"), str):
+            v_low = obj["verdict"].strip().lower()
+            if "đúng" in v_low or v_low == "true":
+                ans = ["A"]
+            elif "sai" in v_low or v_low == "false":
+                ans = ["B"]
         # For multi_choice, trust explicit option_verdicts if populated and consistent
         if pq.question_type == "multi_choice" and option_verdicts:
             derived = sorted([k for k, ok in option_verdicts.items() if ok])
@@ -204,12 +216,12 @@ def _parse_single_generation(gen: LLMGeneration, pq: ParsedQuestion) -> tuple[li
                 ans = derived
         return ans, option_verdicts, expl, insuff
 
-    # Regex fallback if model forgot JSON fences
-    fallback = re.findall(r"(?:đáp\s+án|chọn|answer)\s*[: là]*\s*([A-D](?:\s*,\s*[A-D])*)", gen.content, re.IGNORECASE)
+    # Regex fallback if model forgot JSON fences — return [] when truncated/unparseable so fake "A" votes NEVER override real votes!
+    fallback = re.findall(r'(?:"answers"\s*:\s*\[\s*"|đáp\s+án|chọn|answer)\s*[: là]*\s*([A-D](?:\s*,\s*[A-D])*)', gen.content, re.IGNORECASE)
     if fallback:
-        ans = _normalize_answers(fallback[-1], valid_keys, pq.question_type)
+        ans = _normalize_answers(fallback[-1], valid_keys, pq.question_type, allow_empty=True)
     else:
-        ans = _normalize_answers(gen.content[-40:], valid_keys, pq.question_type)
+        ans = []
     return ans, option_verdicts, gen.content.strip()[:500], False
 
 
@@ -217,18 +229,22 @@ def _aggregate_votes(
     parsed_runs: list[tuple[list[str], dict[str, bool], str, bool]],
     pq: ParsedQuestion,
 ) -> tuple[list[str], float, str, str, bool]:
-    """Aggregate n parallel Self-Consistency generations using type-aware voting."""
+    """Aggregate n parallel Self-Consistency generations using type-aware voting (ignoring unparseable/truncated runs)."""
     if not parsed_runs:
         return ["A"], 0.0, "0/0", "", True
 
-    n = len(parsed_runs)
-    insuff_ratio = sum(1 for _, _, _, ins in parsed_runs if ins) / n
     valid_keys = list(pq.options.keys()) or ["A", "B", "C", "D"]
+    # Filter out truncated/unparseable runs (ans == []) so fallback defaults NEVER outvote real answers!
+    valid_runs = [r for r in parsed_runs if r[0]]
+    if not valid_runs:
+        return [valid_keys[0]], 0.0, f"0/{len(parsed_runs)} (truncated)", parsed_runs[0][2], True
+
+    n = len(valid_runs)
+    insuff_ratio = sum(1 for _, _, _, ins in valid_runs if ins) / n
 
     if pq.question_type == "multi_choice":
-        # Per-option independent majority vote -> prevents under-selection & stabilizes multi-select!
         opt_yes_counts: dict[str, int] = {k: 0 for k in valid_keys}
-        for ans, verdicts, _, _ in parsed_runs:
+        for ans, verdicts, _, _ in valid_runs:
             for k in valid_keys:
                 is_yes = verdicts[k] if k in verdicts else (k in ans)
                 if is_yes:
@@ -236,27 +252,24 @@ def _aggregate_votes(
 
         final_ans = [k for k in valid_keys if opt_yes_counts[k] > (n / 2.0)]
         if not final_ans:
-            # Pick highest-voted option if none crossed 50%
             best_k = max(valid_keys, key=lambda k: opt_yes_counts[k])
             final_ans = [best_k]
 
-        # Confidence = average agreement strength across all options
         agreements = [max(c, n - c) / n for c in opt_yes_counts.values()]
-        conf = sum(agreements) / len(agreements)
+        conf = min(agreements) if agreements else 0.0
         detail = " | ".join(f"{k}:{opt_yes_counts[k]}/{n}" for k in valid_keys)
-        # Pick explanation from a run matching final_ans (or first non-empty)
-        best_expl = next((e for a, _, e, _ in parsed_runs if a == final_ans and e), "") or next(
-            (e for _, _, e, _ in parsed_runs if e), ""
+        best_expl = next((e for a, _, e, _ in valid_runs if a == final_ans and e), "") or next(
+            (e for _, _, e, _ in valid_runs if e), ""
         )
         return sorted(final_ans), round(conf, 3), detail, best_expl, insuff_ratio >= 0.5
 
-    # Single choice or True/False -> exact tuple majority vote
-    counts = Counter(tuple(a) for a, _, _, _ in parsed_runs)
+    # Single choice or True/False -> exact tuple majority vote over valid parsed runs
+    counts = Counter(tuple(a) for a, _, _, _ in valid_runs)
     winner_tuple, win_votes = counts.most_common(1)[0]
     conf = win_votes / n
     detail = ", ".join(f"{'+'.join(k)}:{v}/{n}" for k, v in counts.most_common())
-    best_expl = next((e for a, _, e, _ in parsed_runs if tuple(a) == winner_tuple and e), "") or next(
-        (e for _, _, e, _ in parsed_runs if e), ""
+    best_expl = next((e for a, _, e, _ in valid_runs if tuple(a) == winner_tuple and e), "") or next(
+        (e for _, _, e, _ in valid_runs if e), ""
     )
     return list(winner_tuple), round(conf, 3), detail, best_expl, insuff_ratio >= 0.5
 
@@ -373,8 +386,8 @@ class AdaptiveRAGSolver:
                 user_prompt=final_prompt,
                 n=n_runs,
                 temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                max_tokens=1536 if enable_thinking else 256,
-                timeout_sec=min(40.0, max(15.0, remaining_sec * 0.55)),
+                max_tokens=2048 if enable_thinking else 512,
+                timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
                 enable_thinking=enable_thinking,
             )
             return [_parse_single_generation(g, pq) for g in final_gens], best_code, best_stdout
@@ -389,8 +402,8 @@ class AdaptiveRAGSolver:
             system_prompt=sys_prompt,
             user_prompt=base_prompt,
             n=n_runs,
-            max_tokens=1536 if enable_thinking else 384,
-            timeout_sec=min(40.0, max(15.0, remaining_sec * 0.55)),
+            max_tokens=2048 if enable_thinking else 512,
+            timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
             enable_thinking=enable_thinking,
         )
         return [_parse_single_generation(g, pq) for g in gens], None, None
@@ -407,15 +420,76 @@ class AdaptiveRAGSolver:
     ) -> tuple[list[str], float, str, str, bool, RetrievedContext]:
         """Decompose (Chọn nhiều đáp án) into 4 parallel independent True/False option verifications.
 
-        Each option A/B/C/D receives its OWN dedicated retrieval focused on that option's entities/text,
-        eliminating context crowding (e.g. Option A crowding out Option C) and under-selection bias!
+        Merges shared overview passages from `base_ctx` (Top-3) with dedicated per-option passages (Top-2)
+        so each option sees BOTH the question-wide overview list (e.g. Ch1 fieldbus list / Sec 5.2 criteria)
+        AND its own specific protocol details. Any split option (e.g. 1/3 or 2/3) receives targeted Deep Thinking!
         """
         per_opt_n = min(3, max(1, n_runs))
         valid_keys = list(pq.options.keys())
 
+        def _merge_option_context(opt_ctx: RetrievedContext) -> str:
+            parts: list[str] = []
+            seen: set[str] = set()
+            total = 0
+            limit = 16000 if not escalated else 26000
+            # Interleave: Top-2 option-specific passages first, then Top-3 shared question-overview passages!
+            ordered = list(opt_ctx.passages[:2]) + list(base_ctx.passages[:3]) + list(opt_ctx.passages[2:4])
+            for p in ordered:
+                pid = str(p.get("parent_id", p.get("chunk_id", "")))
+                if pid and pid in seen:
+                    continue
+                if pid:
+                    seen.add(pid)
+                txt = p.get("text", "")
+                if not txt:
+                    continue
+                pages = p.get("book_pages") or p.get("pdf_pages") or []
+                blk = f"[Mục: {p.get('breadcrumb', '')} | Trang: {pages}]\n{txt}"
+                if total + len(blk) > limit and parts:
+                    break
+                parts.append(blk)
+                total += len(blk)
+            if not parts:
+                return opt_ctx.formatted_context or base_ctx.formatted_context
+            return "\n\n---\n\n".join(parts)
+
+        def _tally_opt_gens(gens: list[LLMGeneration], opt_key: str) -> tuple[int, int, int, str]:
+            yes_v = 0
+            valid_v = 0
+            insuff_v = 0
+            reason = ""
+            for g in gens:
+                obj = _extract_json_obj(g.content) or _extract_json_obj(g.raw_content)
+                if isinstance(obj, dict):
+                    parsed_flag: bool | None = None
+                    if isinstance(obj.get("is_correct"), bool):
+                        parsed_flag = obj["is_correct"]
+                    elif "answers" in obj:
+                        parsed_flag = opt_key in _normalize_answers(
+                            obj.get("answers"), valid_keys, "multi_choice", allow_empty=True
+                        )
+                    if parsed_flag is not None:
+                        valid_v += 1
+                        if parsed_flag:
+                            yes_v += 1
+                    if obj.get("insufficient_context"):
+                        insuff_v += 1
+                    if not reason and obj.get("reason"):
+                        reason = str(obj["reason"]).strip()
+                else:
+                    m_t = re.search(r'"is_correct"\s*:\s*true', g.content, re.IGNORECASE)
+                    m_f = re.search(r'"is_correct"\s*:\s*false', g.content, re.IGNORECASE)
+                    if m_t and not m_f:
+                        valid_v += 1
+                        yes_v += 1
+                    elif m_f and not m_t:
+                        valid_v += 1
+                    if not reason:
+                        reason = g.content.strip()[:160]
+            return yes_v, valid_v, insuff_v, reason
+
         async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, str, bool, list[dict]]:
             opt_txt = pq.options[opt_key]
-            # Dedicated single-option sub-query retrieval (lead with opt_txt so this option's chunks/specs rank #1!)
             sub_pq = parse_question(
                 question=f"{opt_txt} — {pq.question}",
                 options={"A": "Đúng", "B": "Sai"},
@@ -423,15 +497,14 @@ class AdaptiveRAGSolver:
             )
             try:
                 opt_ctx = self.retriever.retrieve(
-                    sub_pq, escalated=escalated, max_candidates=24 if escalated else 10
+                    sub_pq, escalated=escalated, max_candidates=24 if escalated else 12
                 )
-                if not opt_ctx.formatted_context:
-                    opt_ctx = base_ctx
             except Exception:
                 opt_ctx = base_ctx
 
+            merged_ctx_str = _merge_option_context(opt_ctx)
             user_p = (
-                f"=== TÀI LIỆU GIÁO TRÌNH TRUY XUẤT CHO PHƯƠNG ÁN {opt_key} ===\n{opt_ctx.formatted_context}\n\n"
+                f"=== TÀI LIỆU GIÁO TRÌNH TRUY XUẤT (TỔNG QUAN + CHI TIẾT PHƯƠNG ÁN {opt_key}) ===\n{merged_ctx_str}\n\n"
                 f"=== CÂU HỎI CHỌN NHIỀU ĐÁP ÁN ===\n{pq.question}\n\n"
                 f"=== PHƯƠNG ÁN DUY NHẤT CẦN KIỂM TRA ===\n{opt_key}. {opt_txt}"
             )
@@ -439,35 +512,47 @@ class AdaptiveRAGSolver:
                 system_prompt=_SYS_MULTI_SINGLE_OPT,
                 user_prompt=user_p,
                 n=per_opt_n,
-                temperature=0.3 if per_opt_n > 1 else 0.1,
-                max_tokens=1536 if enable_thinking else 256,
+                temperature=0.2 if per_opt_n > 1 else 0.1,
+                max_tokens=2048 if enable_thinking else 512,
                 timeout_sec=min(45.0, max(15.0, remaining_sec)),
                 enable_thinking=enable_thinking,
                 image_url=image_url,
             )
-            yes_votes = 0
-            insuff_votes = 0
-            best_reason = ""
-            for g in gens:
-                obj = _extract_json_obj(g.content) or _extract_json_obj(g.raw_content)
-                if isinstance(obj, dict):
-                    if obj.get("is_correct") is True:
-                        yes_votes += 1
-                    elif "answers" in obj and opt_key in _normalize_answers(obj.get("answers"), valid_keys, "multi_choice"):
-                        yes_votes += 1
-                    if obj.get("insufficient_context"):
-                        insuff_votes += 1
-                    if not best_reason and obj.get("reason"):
-                        best_reason = str(obj["reason"]).strip()
-                else:
-                    if re.search(r'"is_correct"\s*:\s*true|\bđúng\b', g.content, re.IGNORECASE) and not re.search(
-                        r'"is_correct"\s*:\s*false|\bsai\b', g.content, re.IGNORECASE
-                    ):
-                        yes_votes += 1
-                    if not best_reason:
-                        best_reason = g.content.strip()[:160]
-            is_yes = yes_votes > (len(gens) / 2.0)
-            return opt_key, is_yes, yes_votes, len(gens), best_reason, (insuff_votes >= len(gens) / 2.0), opt_ctx.passages[:2]
+            yes_votes, valid_votes, insuff_votes, best_reason = _tally_opt_gens(gens, opt_key)
+            tot_v = valid_votes if valid_votes > 0 else len(gens)
+
+            # Targeted Deep Thinking tie-breaker ONLY for split/uncertain options (e.g. 1/3 or 2/3) — ~3-4s!
+            is_split = (valid_votes == 0) or (0 < yes_votes < tot_v) or (insuff_votes > tot_v / 2.0)
+            if is_split and (not enable_thinking) and self.cfg.enable_escalation and remaining_sec >= 18.0:
+                try:
+                    think_gens = await self.llm.generate_batch(
+                        system_prompt=_SYS_MULTI_SINGLE_OPT,
+                        user_prompt=user_p,
+                        n=1,
+                        temperature=0.1,
+                        max_tokens=2048,
+                        timeout_sec=min(25.0, remaining_sec * 0.45),
+                        enable_thinking=True,
+                        image_url=image_url,
+                    )
+                    ty, tv, ti, tr = _tally_opt_gens(think_gens, opt_key)
+                    if tv > 0:
+                        # Deep thinking verdict carries strong tie-breaking authority on split options
+                        is_yes = ty > 0
+                        return (
+                            opt_key,
+                            is_yes,
+                            tot_v if is_yes else 0,
+                            tot_v,
+                            tr or best_reason,
+                            ti > 0,
+                            opt_ctx.passages[:2],
+                        )
+                except Exception:
+                    pass
+
+            is_yes = yes_votes > (tot_v / 2.0)
+            return opt_key, is_yes, yes_votes, tot_v, best_reason, (insuff_votes >= tot_v / 2.0), opt_ctx.passages[:2]
 
         # Run all options concurrently (vLLM batches them in parallel on L40S in ~1 pass time!)
         results = await asyncio.gather(*(verify_one_option(k) for k in valid_keys))
@@ -499,7 +584,7 @@ class AdaptiveRAGSolver:
             best_opt = max(results, key=lambda r: r[2])
             chosen = [best_opt[0]]
 
-        conf = round(sum(agreements) / max(1, len(agreements)), 3)
+        conf = round(min(agreements) if agreements else 0.0, 3)
         out_ctx = RetrievedContext(
             passages=merged_passages,
             matched_specs=base_ctx.matched_specs,
@@ -521,7 +606,7 @@ class AdaptiveRAGSolver:
         pq = parse_question(raw_text=raw_text, question=question, options=options, question_type=question_type)
 
         # True Multimodal Visual-RAG: attach the original screenshot directly to Qwen3.5-4B solver
-        # ONLY when the question actually references a diagram, chart, figure, or timing graph!
+        # STRICTLY when OCR emitted an embedded [HÌNH...] tag (never false-trigger on pure-text questions!)
         probe_text = f"{raw_text or ''} {question or ''}"
         use_visual = bool(image_base64 and _VISUAL_CUE_RE.search(probe_text))
         image_url = normalize_image_data_url(image_base64, mime_type) if use_visual and image_base64 else None
@@ -535,10 +620,9 @@ class AdaptiveRAGSolver:
             if not explicit_compute:
                 run_calc = False
 
-        # Pass 1: Precision Option-Aware Hybrid Retrieval
-        # Skip redundant initial retrieve for decomposed multi_choice (saves 20 GPU reranker calls!)
+        # Pass 1: Precision Option-Aware Hybrid Retrieval (always retrieve shared overview base_ctx!)
         is_decomposed_multi = (not run_calc) and pq.question_type == "multi_choice" and len(pq.options) >= 2
-        ctx = RetrievedContext() if is_decomposed_multi else self.retriever.retrieve(pq, escalated=False)
+        ctx = self.retriever.retrieve(pq, escalated=False, max_candidates=20)
         n_runs = self.cfg.self_consistency_n
         rem = max(10.0, self.cfg.max_time_budget_sec - (time.perf_counter() - t0))
 
@@ -552,14 +636,14 @@ class AdaptiveRAGSolver:
             )
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
         elif is_decomposed_multi:
-            # Decomposed parallel per-option True/False verification (eliminates crowding & under-selection!)
+            # Decomposed parallel per-option True/False verification (merged overview + option retrieval!)
             answers, conf, consensus_str, expl, insuff, ctx = await self._solve_multi_choice_decomposed(
                 pq,
                 ctx,
                 n_runs=n_runs,
                 remaining_sec=rem,
                 escalated=False,
-                enable_thinking=use_visual,
+                enable_thinking=False,
                 image_url=image_url,
             )
         else:
@@ -569,19 +653,21 @@ class AdaptiveRAGSolver:
                 system_prompt=sys_prompt,
                 user_prompt=self._format_user_prompt(pq, ctx, has_image=use_visual),
                 n=pass1_n,
-                temperature=(0.3 if use_visual else self.cfg.llm_temperature) if pass1_n > 1 else 0.1,
-                max_tokens=1536 if use_visual else 320,
-                timeout_sec=min(50.0 if use_visual else 35.0, rem),
-                enable_thinking=use_visual,
+                temperature=(0.2 if use_visual else self.cfg.llm_temperature) if pass1_n > 1 else 0.1,
+                max_tokens=512,
+                timeout_sec=min(35.0, rem),
+                enable_thinking=False,
                 image_url=image_url,
             )
             runs = [_parse_single_generation(g, pq) for g in gens]
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
 
-        # Pass 2: Adaptive Escalation (expanded Top-18 context + Deep Thinking Mode) ONLY when Pass 1 disagrees
+        # Pass 2: Adaptive Escalation (expanded context + Deep Thinking) ONLY when Pass 1 disagrees
+        # (Also trigger on 2/3 split for true_false/calc where 1 flip costs the whole point!)
+        esc_thresh = 0.99 if (pq.question_type == "true_false" or run_calc) else self.cfg.consensus_threshold
         elapsed = time.perf_counter() - t0
         rem2 = self.cfg.max_time_budget_sec - elapsed
-        if self.cfg.enable_escalation and (conf < self.cfg.consensus_threshold or insuff) and rem2 >= 18.0:
+        if self.cfg.enable_escalation and (conf < esc_thresh or insuff) and rem2 >= 18.0:
             try:
                 escalated = True
                 ctx_wide = self.retriever.retrieve(pq, escalated=True)
@@ -592,7 +678,7 @@ class AdaptiveRAGSolver:
                     if py_code2:
                         py_code, py_out = py_code2, py_out2
                     ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
-                elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
+                elif is_decomposed_multi:
                     ans2, conf2, cons2, expl2, _, ctx_wide = await self._solve_multi_choice_decomposed(
                         pq,
                         ctx_wide,
@@ -608,20 +694,18 @@ class AdaptiveRAGSolver:
                         system_prompt=sys_prompt,
                         user_prompt=self._format_user_prompt(pq, ctx_wide, has_image=use_visual),
                         n=min(3, n_runs),
-                        temperature=0.4,
-                        max_tokens=1536,
+                        temperature=0.25,
+                        max_tokens=2048,
                         timeout_sec=min(45.0, rem2 - 2.0),
                         enable_thinking=True,
                         image_url=image_url,
                     )
                     runs2 = [_parse_single_generation(g, pq) for g in gens2]
                     ans2, conf2, cons2, expl2, _ = _aggregate_votes(runs2, pq)
-                # Adopt escalated result if it achieved higher confidence or pass 1 lacked context
                 if conf2 >= conf or insuff:
                     answers, conf, consensus_str, expl = ans2, conf2, f"Escalated({cons2})", expl2
                     ctx = ctx_wide
             except Exception:
-                # Never fail with HTTP 500 when Pass 1 already produced a valid answer!
                 escalated = False
 
         ans_display = ", ".join(

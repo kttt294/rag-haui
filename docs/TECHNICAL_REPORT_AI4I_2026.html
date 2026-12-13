@@ -116,9 +116,15 @@
 <tr><td>*<em><code>Qwen/Qwen3.5-4B</code> </em>(Multimodal Visual-RAG)***</td><td><strong>100.00% (5/5 = 100%, 2.63s trên L40S)</strong></td><td><strong>✅ 3/3 (100%)</strong> <em>(đọc tọa độ đồ thị chuẩn tới 2 chữ số <code>0,25 / 0,83</code>, phân tách chính xác <code>10m</code> vs <code>1,5m</code>)</em></td><td><strong>+0.00B</strong></td></tr>
 </tbody></table>
 <ul>
-<li><strong>Đo đạc phần cứng trực tiếp trên NVIDIA L40S 48GB (<code>46,068 MiB</code>):</strong></li>
-<li>Tổng VRAM cố định khi nạp đủ cả 3 model (<code>vLLM</code> Full BF16 + <code>Embedding-0.6B</code> + <code>Reranker-0.6B</code>): <strong><code>34,701 MiB / 46,068 MiB</code> (<code>75.3%</code>, dư <code>11.1 GiB</code> trống)</strong>.</li>
-<li>Tốc độ giải thực tế trên L40S (Two-Speed Adaptive Reasoning): <strong><code>2.6–4.6s</code> OCR</strong> + <strong><code>11s</code> giải đầy đủ (<code>n=5</code> voting + Python Sandbox)</strong>, đạt <strong><code>13/13 (100%)</code></strong> trên toàn bộ bộ test thực chiến (5 ảnh đề chữ/công thức + 5 câu text khó + 3 ảnh sơ đồ/đồ thị/giản đồ xóa tên hình).</li>
+<li><strong>Đo đạc thực chiến trọn bộ 50 ảnh chụp màn hình trực tiếp trên NVIDIA L40S 48GB (<code>46,068 MiB</code>, bản <code>v6</code>):</strong></li>
+<li><strong>Tổng kết quả End-to-End (<code>Ảnh chụp màn hình → VLM OCR → RAG/Python/VLM-RAG Solver</code>):</strong> <strong><code>50 / 50 (100.0%)</code></strong>:</li>
+<li>10 câu mẫu chính thức BTC: <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~5.9s, nhanh nhất <code>4.2s</code>)</em></li>
+<li>10 câu lý thuyết sâu 5 chương: <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~7.5s)</em></li>
+<li>10 câu tính toán đa bước + Python Sandbox: <strong><code>10 / 10 (100%)</code></strong> <em>(nhanh nhất <code>6.9s</code>)</em></li>
+<li>10 câu chọn nhiều đáp án khó (2–4/4 đúng): <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~6.8s)</em></li>
+<li>7 câu bẫy Đúng/Sai: <strong><code>7 / 7 (100%)</code></strong> <em>(tổng TB ~5.8s, nhanh nhất <code>4.8s</code>)</em></li>
+<li>3 ảnh sơ đồ kiến trúc, đồ thị 5 đường cong, giản đồ bit xóa tên hình: <strong><code>3 / 3 (100%)</code></strong> <em>(riêng giải chỉ <strong><code>3.7–3.8s</code></strong>, tổng <strong><code>10.1–11.4s</code></strong>!)</em></li>
+<li><strong>Tổng VRAM cố định khi nạp đủ cả 3 model (Full BF16 + CUDA Warmup):</strong> <strong><code>34,796 MiB / 46,068 MiB</code> (<code>75.5%</code>, dư <code>11.0 GiB</code> trống)</strong>.</li>
 </ul>
 <h3>5.4. Kiểm thử trên Bộ Golden Benchmark 200 câu hỏi khó (<code>synthetic_golden_200.json</code>)</h3>
 <p>Kết quả trên tập <strong>20 câu khó phân tầng</strong> ở chế độ dev 4-bit không thinking (<code>n=1</code>, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật <strong>Full BF16 + Thinking + <code>n=5</code> + 32K context</strong> trên L40S 48GB):</p>
@@ -132,15 +138,15 @@
 <hr>
 <h2>6. Triển khai &amp; Đóng gói Offline (Docker Hub + Compose — Port <code>9011</code>)</h2>
 <ul>
-<li><strong>Docker Hub Image (Public):</strong> <code>kttt294/ai4i-rag-team-9011:v5</code> (và tag <code>:latest</code>, nền <code>python:3.11-slim</code>, dung lượng đóng gói <code>~12.4 GB</code>), bản <strong>Final Championship</strong> tối ưu tốc độ đối kháng giơ tay (<code>~5–8s/câu</code>, <code>SELF_CONSISTENCY_N=3</code>, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh <code>≤1280px</code> + tín hiệu <code>🟢 CHỐT</code>), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (<code>data/index/</code>), tri thức cấu trúc (<code>data/processed/</code>), Web UI offline (<strong>Multimodal VLM-RAG</strong>) và đúng <strong>3 model đã kiểm toán <code>5.8514B ≤ 7.0000B</code></strong>.</li>
+<li><strong>Docker Hub Image (Public):</strong> <code>kttt294/ai4i-rag-team-9011:v6</code> (và tag <code>:latest</code>, nền <code>python:3.11-slim</code>, dung lượng đóng gói <code>~12.4 GB</code>), bản <strong>Gold Edition</strong> đã kiểm chứng <strong><code>50/50 (100.0%)</code></strong> trên NVIDIA L40S 48GB (<code>SELF_CONSISTENCY_N=3</code>, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh <code>≤1280px</code> + tín hiệu <code>🟢 CHỐT</code>), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (<code>data/index/</code>), tri thức cấu trúc (<code>data/processed/</code>), Web UI offline (<strong>Multimodal VLM-RAG</strong>) và đúng <strong>3 model đã kiểm toán <code>5.8514B ≤ 7.0000B</code></strong>.</li>
 <li><strong>Kiến trúc 2-service trong <code>docker-compose.yml</code> (cô lập hoàn toàn khi dùng chung server BTC):</strong></li>
-<li><code>ai4i-rag</code> (<code>kttt294/ai4i-rag-team-9011:v5</code>, tên container <code>ai4i-rag-team-9011</code>): chỉ mở <strong>duy nhất cổng được BTC cấp <code>9011:9011</code></strong> ra máy chủ (<code>POST /api/ask</code>, <code>/api/ocr</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>), cung cấp <strong>giao diện Web UI tất cả trong 1 tab duy nhất</strong> để chia sẻ màn hình khi thi.</li>
+<li><code>ai4i-rag</code> (<code>kttt294/ai4i-rag-team-9011:v6</code>, tên container <code>ai4i-rag-team-9011</code>): chỉ mở <strong>duy nhất cổng được BTC cấp <code>9011:9011</code></strong> ra máy chủ (<code>POST /api/ask</code>, <code>/api/ocr</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>), cung cấp <strong>giao diện Web UI tất cả trong 1 tab duy nhất</strong> để chia sẻ màn hình khi thi.</li>
 <li><code>vllm</code> (<code>vllm/vllm-openai:latest</code>, tên container <code>ai4i-vllm-team-9011</code>): chạy offline hoàn toàn (<code>HF_HUB_OFFLINE=1</code>, <code>TRANSFORMERS_OFFLINE=1</code>, <code>shm_size: 8gb</code>) đọc trực tiếp <code>/models/Qwen__Qwen3.5-4B</code> trên GPU L40S ở Full BF16. <strong>KHÔNG mở cổng <code>8000</code> hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ</strong> — chỉ giao tiếp qua mạng nội bộ Docker.</li>
 <li><strong>Hướng dẫn triển khai &amp; Địa chỉ truy cập cho BTC:</strong></li>
 <li>Lệnh chạy (1 dòng): <code>docker compose pull &amp;&amp; docker compose up -d</code></li>
 <li><strong>Địa chỉ giao diện UI thi đấu (mở 1 tab chia sẻ màn hình):</strong> <code>http://&lt;IP_SERVER_BTC&gt;:9011/</code> <em>(hoặc <code>http://localhost:9011/</code>)</em></li>
 <li><strong>Địa chỉ kiểm tra sức khỏe &amp; kiểm toán ≤ 7B:</strong> <code>http://&lt;IP_SERVER_BTC&gt;:9011/health</code></li>
-<li><strong>Kiểm thử tự động (<code>pytest tests/test_core.py</code>):</strong> <strong>8/8 PASSED</strong>; kiểm tra container hoàn toàn cô lập mạng (<code>--network none</code>): <strong>PASS</strong>.</li>
+<li><strong>Kiểm thử tự động (<code>pytest tests/test_core.py</code>):</strong> <strong>9/9 PASSED</strong>; kiểm tra container hoàn toàn cô lập mạng (<code>--network none</code>): <strong>PASS</strong>.</li>
 </ul>
 </body>
 </html>

@@ -103,9 +103,15 @@ Tất cả mô hình dùng trong giai đoạn suy luận (từ lúc nhận ảnh
 | `EasyOCR (vi+en)` | 68.8% *(hỏng `ε→€`, `μs→Hs`, `√v→Vv`)* | ❌ Không đọc được sơ đồ/đồ thị | +0.03B |
 | **`Qwen/Qwen3.5-4B` *(Multimodal Visual-RAG)*** | **100.00% (5/5 = 100%, 2.63s trên L40S)** | **✅ 3/3 (100%)** *(đọc tọa độ đồ thị chuẩn tới 2 chữ số `0,25 / 0,83`, phân tách chính xác `10m` vs `1,5m`)* | **+0.00B** |
 
-* **Đo đạc phần cứng trực tiếp trên NVIDIA L40S 48GB (`46,068 MiB`):**
-  * Tổng VRAM cố định khi nạp đủ cả 3 model (`vLLM` Full BF16 + `Embedding-0.6B` + `Reranker-0.6B`): **`34,701 MiB / 46,068 MiB` (`75.3%`, dư `11.1 GiB` trống)**.
-  * Tốc độ giải thực tế trên L40S (Two-Speed Adaptive Reasoning): **`2.6–4.6s` OCR** + **`11s` giải đầy đủ (`n=5` voting + Python Sandbox)**, đạt **`13/13 (100%)`** trên toàn bộ bộ test thực chiến (5 ảnh đề chữ/công thức + 5 câu text khó + 3 ảnh sơ đồ/đồ thị/giản đồ xóa tên hình).
+* **Đo đạc thực chiến trọn bộ 50 ảnh chụp màn hình trực tiếp trên NVIDIA L40S 48GB (`46,068 MiB`, bản `v6`):**
+  * **Tổng kết quả End-to-End (`Ảnh chụp màn hình → VLM OCR → RAG/Python/VLM-RAG Solver`):** **`50 / 50 (100.0%)`**:
+    * 10 câu mẫu chính thức BTC: **`10 / 10 (100%)`** *(tổng TB ~5.9s, nhanh nhất `4.2s`)*
+    * 10 câu lý thuyết sâu 5 chương: **`10 / 10 (100%)`** *(tổng TB ~7.5s)*
+    * 10 câu tính toán đa bước + Python Sandbox: **`10 / 10 (100%)`** *(nhanh nhất `6.9s`)*
+    * 10 câu chọn nhiều đáp án khó (2–4/4 đúng): **`10 / 10 (100%)`** *(tổng TB ~6.8s)*
+    * 7 câu bẫy Đúng/Sai: **`7 / 7 (100%)`** *(tổng TB ~5.8s, nhanh nhất `4.8s`)*
+    * 3 ảnh sơ đồ kiến trúc, đồ thị 5 đường cong, giản đồ bit xóa tên hình: **`3 / 3 (100%)`** *(riêng giải chỉ **`3.7–3.8s`**, tổng **`10.1–11.4s`**!)*
+  * **Tổng VRAM cố định khi nạp đủ cả 3 model (Full BF16 + CUDA Warmup):** **`34,796 MiB / 46,068 MiB` (`75.5%`, dư `11.0 GiB` trống)**.
 
 ### 5.4. Kiểm thử trên Bộ Golden Benchmark 200 câu hỏi khó (`synthetic_golden_200.json`)
 Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit không thinking (`n=1`, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật **Full BF16 + Thinking + `n=5` + 32K context** trên L40S 48GB):
@@ -121,12 +127,12 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 ---
 
 ## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
-* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v5` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Final Championship** tối ưu tốc độ đối kháng giơ tay (`~5–8s/câu`, `SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v6` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Gold Edition** đã kiểm chứng **`50/50 (100.0%)`** trên NVIDIA L40S 48GB (`SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT`), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
 * **Kiến trúc 2-service trong `docker-compose.yml` (cô lập hoàn toàn khi dùng chung server BTC):**
-  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v5`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
+  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v6`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
   * `vllm` (`vllm/vllm-openai:latest`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
 * **Hướng dẫn triển khai & Địa chỉ truy cập cho BTC:**
   * Lệnh chạy (1 dòng): `docker compose pull && docker compose up -d`
   * **Địa chỉ giao diện UI thi đấu (mở 1 tab chia sẻ màn hình):** `http://<IP_SERVER_BTC>:9011/` *(hoặc `http://localhost:9011/`)*
   * **Địa chỉ kiểm tra sức khỏe & kiểm toán ≤ 7B:** `http://<IP_SERVER_BTC>:9011/health`
-* **Kiểm thử tự động (`pytest tests/test_core.py`):** **8/8 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.
+* **Kiểm thử tự động (`pytest tests/test_core.py`):** **9/9 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.

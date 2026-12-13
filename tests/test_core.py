@@ -147,9 +147,33 @@ def test_multi_choice_per_option_voting():
     assert res.answers == ["A", "B", "C"]
     assert res.question_type == "multi_choice"
     assert res.confidence == 1.0
-    # Verify redundant initial retrieve(pq) was skipped: strictly 4 per-option calls with max_candidates=10!
-    assert len(retrieve_calls) == 4
-    assert all(mc == 10 for _, mc in retrieve_calls)
+    # Verify overview base_ctx (1 call, max_candidates=20) + 4 per-option calls (max_candidates=12)
+    assert len(retrieve_calls) == 5
+    assert retrieve_calls[0][1] == 20
+    assert all(mc == 12 for _, mc in retrieve_calls[1:])
+
+
+def test_truncated_votes_ignored_and_tf_verdict_consistency():
+    from ai4i_rag.solver import _aggregate_votes, _parse_single_generation
+
+    pq = parse_question("Câu 1. (Chọn 1 đáp án) Test?\nA. X\nB. Y\nC. Z\nD. W")
+    # Two truncated runs (no JSON closing) + one valid run voting C -> MUST pick C, NOT fallback A!
+    runs = [
+        _parse_single_generation(LLMGeneration(content='```json\n{"explanation": "Truncated...', thinking="", raw_content=""), pq),
+        _parse_single_generation(LLMGeneration(content='```json\n{"explanation": "Cut off...', thinking="", raw_content=""), pq),
+        _parse_single_generation(LLMGeneration(content='```json\n{"explanation": "OK", "answers": ["C"]}\n```', thinking="", raw_content=""), pq),
+    ]
+    ans, conf, _, _, _ = _aggregate_votes(runs, pq)
+    assert ans == ["C"]
+    assert conf == 1.0
+
+    # True/False verdict field enforces deterministic mapping (verdict="Đúng" -> ["A"])
+    pq_tf = parse_question("Câu 2. (Đúng/sai) Test?\nA. Đúng   B. Sai")
+    ans_tf, _, _, _ = _parse_single_generation(
+        LLMGeneration(content='```json\n{"explanation":"Khớp sách","verdict":"Đúng","answers":["B"]}\n```', thinking="", raw_content=""),
+        pq_tf,
+    )
+    assert ans_tf == ["A"]
 
 
 def test_fastapi_server_routes(monkeypatch):
