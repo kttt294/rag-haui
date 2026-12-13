@@ -52,7 +52,9 @@ _CALC_KEYWORDS_RE = re.compile(
     r"(?:tính\b|bằng\s+bao\s+nhiêu|tỷ\s+số|tỉ\s+số|chu\s+kỳ|thời\s+gian\s+(?:bit|lan\s+truyền|truyền|quét)|"
     r"tốc\s+độ\s+(?:bit|truyền|baud)|chiều\s+dài\s+(?:tối\s+đa|cáp|dây|bức\s+điện|khung)|hiệu\s+suất|"
     r"khoảng\s+cách\s+hamming|băng\s+thông|tần\s+số|số\s+bit|số\s+byte|số\s+trạm\s+tối\s+đa|"
-    r"lượng\s+thông\s+tin|nhồi\s+bit|bit\s+stuffing|đa\s+thức|tổng\s+chiều\s+dài|xác\s+suất|góc\s+lệch|"
+    r"lượng\s+thông\s+tin|nhồi\s+bit|bit\s+stuffing|đa\s+thức|tổng\s+chiều\s+dài|xác\s+suất|góc\s+(?:lệch|nhận)|"
+    r"khẩu\s+độ\s+số|chiết\s+suất|sin\(|log2|t[ảà]i\s+đơn\s+vị|unit\s+load|\bul\b|"
+    r"bát\s+phân|octal|thập\s+lục\s+phân|nhị\s+phân|chẵn\s+lẻ\s+2\s+chiều|bảo\s+toàn\s+khối|ma\s+trận|"
     r"kbit/s|mbit/s|gbit/s|bit/s|bps|kbps|mbps|μs|µs|us\b|ms\b|khz|mhz|ghz|"
     r"ε\s*=|epsilon|k\s*=\s*0[.,]6|\bl\s*=\s*\d|\bv\s*=\s*\d|t_s|t_b|\bts\b|\btb\b|crc|lrc|mtbf)",
     re.IGNORECASE,
@@ -112,8 +114,10 @@ def detect_needs_calculation(question: str, options: dict[str, str]) -> bool:
     has_kw = bool(_CALC_KEYWORDS_RE.search(question))
     # Look for concrete numerical quantities with units or assignments (e.g. "l = 600 m", "500 kbit/s", "ε = 2,3")
     concrete_vals = re.findall(
-        r"(?:\b\d+(?:[.,]\d+)?\s*(?:m\b|km\b|s\b|ms\b|μs|µs|us\b|bit|byte|kbit|mbit|gbit|bps|kbps|mbps|hz|khz|mhz|v\b|ma\b|ω|ohm|%|db|khung|gói|trạm|nhịp|thiết\s+bị|ký\s+tự|mức|bản\s+tin))|"
-        r"(?:[a-zε]\s*=\s*\d+(?:[.,]\d+)?)|"
+        r"(?:\b\d+(?:[.,]\d+)?\s*(?:m\b|km\b|s\b|ms\b|μs|µs|us\b|bit|byte|kbit|mbit|gbit|bps|kbps|mbps|hz|khz|mhz|v\b|ma\b|ω|ohm|%|db|khung|gói|trạm|nhịp|thiết\s+bị|ký\s+tự|mức|bản\s+tin|hàng|cột|khe|lần|đoạn|t[ảà]i|ul\b|unit\s+load|usd))|"
+        r"(?:[a-zε][a-z0-9_]{0,4}\s*=\s*\d+(?:[.,]\d+)?)|"
+        r"(?:\b0x[0-9a-f]+\b)|"
+        r"(?:\{\s*\d{2,}\s*\})|"
         r"(?:\b[01]{6,}\b)",
         question,
         re.IGNORECASE,
@@ -123,6 +127,28 @@ def detect_needs_calculation(question: str, options: dict[str, str]) -> bool:
     if len(concrete_vals) >= 2 and re.search(r"(?:tính|tỷ\s+số|tỉ\s+số|bằng\s+bao\s+nhiêu|tối\s+đa|tối\s+thiểu|bằng)", question, re.IGNORECASE):
         return True
     return False
+
+
+def _sanitize_ocr_vietnamese(text: str) -> str:
+    """Fix deterministic VLM OCR small-font Vietnamese diacritic slips on technical terms.
+
+    Carefully avoids modifying valid Vietnamese grammar like 'bit parity là gì' or 'bit parity là 0'.
+    """
+    text = re.sub(
+        r"\b(parity)\s+là(?=\s+(?:P\b|cho\b|với\b)|\s*[,)])",
+        r"\1 lẻ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r"\b(1\s+parity)\s+là(?!\s*(?:gì\b|bao\b|chẵn\b|lẻ\b|[01]\b))",
+        r"\1 lẻ",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r"\btài\s+đơn\s+vị\b", "tải đơn vị", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bbit\s+lảnh\b", "bit lặng", text, flags=re.IGNORECASE)
+    return text
 
 
 def parse_question(
@@ -161,8 +187,8 @@ def parse_question(
         opts = {k.strip().upper(): v.strip() for k, v in (options or {}).items()}
         cleaned_raw = raw_text or (q_str + "\n" + "\n".join(f"{k}. {v}" for k, v in sorted(opts.items())))
 
-    # Strip leading "Câu X." prefix
-    q_str = _Q_PREFIX_RE.sub("", q_str).strip()
+    # Strip leading "Câu X." prefix & sanitize deterministic small-font Vietnamese OCR slips
+    q_str = _sanitize_ocr_vietnamese(_Q_PREFIX_RE.sub("", q_str).strip())
 
     # Detect explicit BTC question-type label inside the question
     explicit = False

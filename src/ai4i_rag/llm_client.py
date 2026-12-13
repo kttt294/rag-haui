@@ -140,6 +140,8 @@ class LocalVLLMClient:
             "(bỏ qua dòng tiêu đề thừa như 'CÂU HỎI #...' hoặc thanh tiêu đề trình duyệt). "
             "Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω, ≈), dấu phẩy thập phân "
             "và nhãn loại câu hỏi trong ngoặc như (Chọn 1 đáp án), (Chọn nhiều đáp án), (Đúng/sai). "
+            "ĐẶC BIỆT CẨN THẬN dấu thanh tiếng Việt dễ nhầm trong thuật ngữ kỹ thuật: phân biệt tuyệt đối 'parity lẻ' với 'parity chẵn' (TUYỆT ĐỐI KHÔNG đọc nhầm 'parity lẻ' thành 'parity là'), 'tải đơn vị' (không thành 'tài đơn vị'), 'bit lặng' (không thành 'bit lảnh'). "
+            "ĐẶC BIỆT CẨN THẬN với các chuỗi bit nhị phân dài (ví dụ 101111100111110) hoặc số bát phân/hex: ĐẾM CHÍNH XÁC từng chữ số '0' và '1' liên tiếp, tuyệt đối không bỏ sót hay thêm dù chỉ 1 bit! "
             "Nếu TRONG ẢNH THỰC SỰ CÓ HÌNH VẼ / SƠ ĐỒ / ĐỒ THỊ / GIẢN ĐỒ / BẢNG BIỂU minh họa, hãy mô tả THẬT CHI TIẾT trong thẻ [HÌNH: ...] ngay dưới câu hỏi:\n"
             "- Nếu là ĐỒ THỊ / BIỂU ĐỒ: ghi rõ tên trục tung, trục hoành, các mốc chia, tên từng đường cong, và đọc chính xác GIÁ TRỊ TRỤC TUNG (y) của từng đường cong tại các mốc quan trọng (đặc biệt tại mốc mà câu hỏi đang hỏi).\n"
             "- Nếu là SƠ ĐỒ MẠNG / KIẾN TRÚC / GIẢN ĐỒ BIT: liệt kê rõ từng khối, từng mũi tên và GẮN ĐÚNG nhãn/thông số khoảng cách/bit với đúng mũi tên đó (phân biệt rõ tổng chiều dài nhánh bus với khoảng cách giữa 2 trạm).\n"

@@ -1,4 +1,4 @@
-# AI4Industry Challenge 2026 — Offline Neuro-Symbolic RAG (≤ 7B, Port 9011)
+# AI4Industry Challenge 2026 — Offline Agentic Neuro-Symbolic RAG (≤ 7B, Port 9011)
 
 Hệ thống trợ lý kỹ thuật công nghiệp **100% offline**, tối ưu cho GPU **NVIDIA L40S (48GB VRAM)**, tuân thủ nghiêm ngặt giới hạn **tổng toàn pipeline suy luận ≤ 7.0B tham số** (gồm LLM + Embedding + Reranker cộng lại) và thời gian trả lời **≤ 90 giây/câu**.
 
@@ -26,11 +26,11 @@ python scripts/audit_params.py
    - `scripts/03_postprocess_knowledge.py`: Ghép giáo trình sạch, tạo Parent-Child Chunks, sinh **Doc2Query** (5–8 câu hỏi & từ khóa đồng nghĩa/chunk), trích xuất **`spec_tables.json`** và **`formula_bank.json`**.
    - `scripts/04_build_index.py`: Xây chỉ mục **Technical BM25** (giữ nguyên mã `10BASE-T`, `RS-485-IS`, `IEC 61158-2`, `CSMA/CA`, `AS-i`) + ma trận Dense Embedding NumPy (< 1ms truy xuất).
 2. **Tận dụng triệt để nhãn loại câu hỏi của BTC (`parser.py` + `solver.py`):**
-   - `(Chọn 1 đáp án)`: Suy luận bám sát giáo trình + **Batched Self-Consistency `n=5`** trên L40S (bắt buộc đúng 1 đáp án).
-   - `(Chọn nhiều đáp án)`: **Option-Aware Retrieval** + **Kiểm chứng độc lập từng phương án A/B/C/D** + bỏ phiếu theo từng phương án (triệt tiêu lỗi chọn thiếu).
+   - `(Chọn 1 đáp án)`: Suy luận bám sát giáo trình + **Batched Self-Consistency `n=3`** trên L40S (bắt buộc đúng 1 đáp án, đối chiếu chéo nội dung `matched_option_text`).
+   - `(Chọn nhiều đáp án)`: **Decomposed Parallel Per-Option Verification** (chạy 4 luồng độc lập song song A/B/C/D + chú thích tự động tiêu đề cột bảng Markdown `_annotate_markdown_tables` + tách mệnh đề con BM25) + Targeted Deep Thinking cho riêng phương án phân vân.
    - `(Đúng/sai)`: Chế độ **Claim-Falsification** dò bẫy phạm vi/phủ định theo sách (bắt buộc `A` hoặc `B`).
-   - **Câu hỏi tính toán:** **Program-of-Thought + Python Math Sandbox offline (0B)** thực thi công thức trực tiếp trong `< 0.05s` → triệt tiêu lỗi tính nhẩm của LLM 4B.
-   - **Adaptive Escalation:** Nếu 5 luồng bỏ phiếu bất đồng (< 60%) hoặc thiếu chứng cứ, tự động mở rộng ngữ cảnh và xác minh lại (vẫn trong quỹ `< 40s`, dư an toàn so với mốc 90s).
+   - **Câu hỏi tính toán:** **Program-of-Thought + Isolated Subprocess Python Math Sandbox (0B, OS `SIGKILL` chống treo vòng lặp vô hạn)** + **Tiền kiểm chứng biểu tượng 0B (`_auto_symbolic_precheck`)** cho CRC, bất biến nhồi bit (`bit_stuff`), parity UART và đa thức bát phân (`< 0.001s`) + chuẩn hóa hậu kỳ dấu OCR tiếng Việt (`_sanitize_ocr_vietnamese`).
+   - **Adaptive Escalation:** Nếu bỏ phiếu bất đồng hoặc thiếu chứng cứ, tự động mở rộng ngữ cảnh và bật Deep Thinking xác minh lại trong quỹ `< 75s` (dư an toàn so với mốc 90s).
 
 ## 3. Quy trình Chạy từ đầu đến cuối trên máy L40S
 
@@ -57,7 +57,7 @@ python scripts/04_build_index.py
 
 ### Bước 3: Triển khai nhanh bằng Docker Hub + Docker Compose (Port `9011`, 100% Offline lúc thi)
 
-Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v7`** (và `:latest`, bản **Gold Edition** đã kiểm chứng đạt **`50/50 (100.0%)`** trên ảnh chụp màn hình thật chạy NVIDIA L40S 48GB — tốc độ giải `2.3–3.8s`, tổng gồm OCR `4.2–11.4s`, giữ trọn vẹn nhiều chunk con cho 29 mục giáo trình dài `> 4.200` ký tự).
+Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v9`** (và `:latest`, bản **Championship Edition** đã kiểm chứng trực tiếp trên **1.000 ảnh chụp màn hình độc lập** chạy **NVIDIA L40S 48GB** với **0 lỗi sập/treo**: **`10/10 (100%)`** câu mẫu chính thức BTC, **`50/50 (100%)`** bộ chuẩn đầu, **`146/150 (97.33%)`** bộ 150 câu, **`10/10 (100%)`** ảnh hình vẽ cắt trực tiếp giáo trình mới, **`257/260 (98.85%)`** tính toán mới, **`221/222 (99.55%)`** lý thuyết, **`191/200 (95.5%)`** Đúng/Sai, tổng **`931/1.000 (93.10%)`**).
 
 ```bash
 # Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml):

@@ -40,6 +40,7 @@ l40s_image = (
             "APP_PORT": "9011",
             "SELF_CONSISTENCY_N": "3",
             "ENABLE_ESCALATION": "true",
+            "MODAL_RELOAD_REV": "v8_2",
         }
     )
     .entrypoint([])
@@ -109,7 +110,7 @@ def _print_gpu_vram(tag: str) -> str:
     cpu=4,
     memory=24576,
     scaledown_window=300,
-    timeout=1800,
+    timeout=3600,
     max_containers=1,
 )
 @modal.web_server(port=9011, startup_timeout=600)

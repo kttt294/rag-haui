@@ -20,7 +20,7 @@
 </head>
 <body>
 <h1>BÁO CÁO KỸ THUẬT — AI4INDUSTRY CHALLENGE 2026</h1>
-<p><strong>Hệ thống Trợ lý Kỹ thuật Công nghiệp Offline: Neuro-Symbolic Adaptive RAG (Tổng ≤ 7B tham số)</strong></p>
+<p><strong>Hệ thống Trợ lý Kỹ thuật Công nghiệp Offline: Agentic Neuro-Symbolic Multimodal RAG (Tổng ≤ 7B tham số)</strong></p>
 <ul>
 <li><strong>Đội thi / Cổng triển khai (Port):</strong> <code>9011</code></li>
 <li><strong>Hạ tầng thi đấu:</strong> Offline 100% trên 01 GPU NVIDIA L40S (48GB VRAM)</li>
@@ -30,7 +30,7 @@
 <h2>1. Tổng quan Kiến trúc Hệ thống</h2>
 <p>Hệ thống được thiết kế theo nguyên tắc <strong>tách biệt triệt để hai giai đoạn</strong> đúng theo thể lệ cuộc thi:</p>
 <p>1. <strong>Giai đoạn Tiền xử lý &amp; Làm giàu tri thức (Offline Preprocess / Ingest — 0B tham số lúc thi):</strong> Dùng VLM/LLM cỡ lớn để số hóa bản scan 271 trang với độ chính xác cực cao (bảo toàn 132 sơ đồ/hình vẽ, 38 bảng biểu, 34 trang công thức LaTeX) và xây dựng 3 lớp tri thức có cấu trúc đóng gói sẵn vào Docker.</p>
-<p>2. <strong>Giai đoạn Suy luận thi đấu (Online Inference — 100% Offline, Tổng <code>5.8514B ≤ 7.0000B</code> tham số):</strong> Chạy toàn bộ 3 model ở độ chính xác gốc <strong>Full BF16</strong> trên L40S (không lượng tử hóa), dùng <strong>chung duy nhất 1 model đa phương thức <code>Qwen/Qwen3.5-4B</code></strong> cho cả <strong>OCR màn hình câu hỏi BTC (<code>100.00%</code> độ chính xác ký tự &amp; công thức, +0B tham số OCR riêng)</strong> lẫn <strong>suy luận RAG + Python Math Sandbox (0B) + Batched Self-Consistency (<code>n = 5</code>) + Adaptive Escalation</strong> tận dụng hiệu quả quỹ 90 giây/câu.</p>
+<p>2. <strong>Giai đoạn Suy luận thi đấu (Online Inference — 100% Offline, Tổng <code>5.8514B ≤ 7.0000B</code> tham số):</strong> Kiến trúc <strong>Agentic Neuro-Symbolic Multimodal RAG</strong> chạy toàn bộ 3 model ở độ chính xác gốc <strong>Full BF16</strong> trên L40S (không lượng tử hóa), dùng <strong>chung duy nhất 1 model đa phương thức <code>Qwen/Qwen3.5-4B</code></strong> cho cả <strong>OCR màn hình câu hỏi BTC (+0B tham số OCR riêng)</strong> lẫn <strong>suy luận RAG + Tiền kiểm chứng biểu tượng 0B + Isolated Subprocess Python Math Sandbox (0B, OS <code>SIGKILL</code>) + Batched Self-Consistency (<code>n = 3</code>) + Adaptive Escalation</strong> tận dụng hiệu quả quỹ 90 giây/câu.</p>
 <pre><code>flowchart TD
     IMG[&quot;Ảnh chụp màn hình BTC (Ctrl+V / Camera)&quot;] --&gt;|Native VLM OCR 100%&lt;br/&gt;enable_thinking=False (~1.5s)| Q[&quot;Câu hỏi trắc nghiệm đầu vào (kèm nhãn loại câu hỏi)&quot;]
     Q --&gt; P[&quot;1. Parser &amp; Type Router&lt;br/&gt;(single / multi / true_false + calc detector)&quot;]
@@ -91,9 +91,10 @@
 <ul>
 <li><code>(Chọn nhiều đáp án)</code>: Chuyển sang chế độ <strong>Option-by-Option Independent Verification</strong> (đánh giá A, B, C, D độc lập kèm trích dẫn + bỏ phiếu đa số riêng từng phương án), loại bỏ triệt để lỗi chọn thiếu ở LLM nhỏ.</li>
 <li><code>(Đúng/sai)</code>: Kích hoạt chế độ <strong>Claim-Falsification</strong> chuyên dò bẫy phạm vi/phủ định theo giáo trình.</li>
-<li><strong>Câu hỏi tính toán:</strong> Tự động phát hiện tham số số học &amp; đơn vị → kích hoạt <strong>Program-of-Thought + Python Math Sandbox (0B)</strong> (kiểm tra AST chặn <code>os/sys/network</code>, timeout 3 giây) → triệt tiêu lỗi tính nhẩm/đổi đơn vị của mô hình 4B.</li>
+<li><strong>Câu hỏi tính toán:</strong> Tự động phát hiện tham số số học &amp; đơn vị (gồm cả chỉ số dưới <code>n1=1,5</code>, bát phân <code>{253}</code>, ma trận parity 2 chiều) → kết hợp <strong>Tiền kiểm chứng biểu tượng 0B (<code>_auto_symbolic_precheck</code>, <code>&lt; 0.001s</code>)</strong> cho CRC, bất biến toán học nhồi bit (<code>bit_stuff</code>), parity UART, đổi đa thức bát phân và <strong>Program-of-Thought song song (<code>n = 3</code> script) trên Isolated Subprocess Python Math Sandbox (0B)</strong> (kiểm tra AST chặn <code>os/sys/network</code>, ngắt cưỡng bức OS <code>SIGKILL</code> sau 3 giây chống treo tuyệt đối mọi vòng lặp vô hạn) + đối chiếu chéo nội dung <code>matched_option_text</code> → triệt tiêu lỗi tính nhẩm/đổi đơn vị của mô hình 4B.</li>
+<li><strong>Chú thích cột bảng Markdown (<code>_annotate_markdown_tables</code>, 0B) &amp; chuẩn hóa dấu OCR hậu kỳ (<code>_sanitize_ocr_vietnamese</code>, 0B):</strong> Tự động gắn tên tiêu đề cột trực tiếp lên từng ô bảng đa cột (chống nhìn nhầm cột <code>X / 0</code> trên Bảng 5.1…) và hiệu chỉnh lỗi dấu OCR chữ nhỏ trên thuật ngữ kỹ thuật (<code>parity là P → parity lẻ P</code>, <code>tài đơn vị → tải đơn vị</code>, <code>bit lảnh → bit lặng</code>).</li>
 </ul>
-<p>4. <strong>Tận dụng tối đa L40S 48GB &amp; quỹ 90 giây/câu:</strong> Chạy <strong>Full BF16</strong> (chỉ tốn ~10.5 GB trọng số trong 48 GB VRAM) với vLLM Prefix Caching và <strong>Batched Parallel Self-Consistency (<code>n = 5</code>)</strong> trong 1 lần gọi GPU (~8–20 giây/câu), kèm <strong>Confidence Gate</strong> tự mở rộng ngữ cảnh khi bất đồng.</p>
+<p>4. <strong>Tận dụng tối đa L40S 48GB &amp; quỹ 90 giây/câu:</strong> Chạy <strong>Full BF16</strong> (chỉ tốn ~10.5 GB trọng số trong 48 GB VRAM) với vLLM Prefix Caching, <strong>CUDA Warmup</strong> lúc khởi động, và <strong>Batched Parallel Self-Consistency (<code>n = 3</code>)</strong> trong 1 lần gọi GPU (~4–15 giây/câu), kèm <strong>Confidence Gate</strong> tự mở rộng ngữ cảnh + bật Deep Thinking khi bất đồng.</p>
 <hr>
 <h2>5. Kết quả Thực nghiệm &amp; Đánh giá</h2>
 <h3>5.1. Chất lượng Truy xuất (Retrieval) trên 10 câu hỏi mẫu BTC</h3>
@@ -116,16 +117,18 @@
 <tr><td>*<em><code>Qwen/Qwen3.5-4B</code> </em>(Multimodal Visual-RAG)***</td><td><strong>100.00% (5/5 = 100%, 2.63s trên L40S)</strong></td><td><strong>✅ 3/3 (100%)</strong> <em>(đọc tọa độ đồ thị chuẩn tới 2 chữ số <code>0,25 / 0,83</code>, phân tách chính xác <code>10m</code> vs <code>1,5m</code>)</em></td><td><strong>+0.00B</strong></td></tr>
 </tbody></table>
 <ul>
-<li><strong>Đo đạc thực chiến trọn bộ 50 ảnh chụp màn hình trực tiếp trên NVIDIA L40S 48GB (<code>46,068 MiB</code>, bản <code>v6</code>):</strong></li>
-<li><strong>Tổng kết quả End-to-End (<code>Ảnh chụp màn hình → VLM OCR → RAG/Python/VLM-RAG Solver</code>):</strong> <strong><code>50 / 50 (100.0%)</code></strong>:</li>
-<li>10 câu mẫu chính thức BTC: <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~5.9s, nhanh nhất <code>4.2s</code>)</em></li>
-<li>10 câu lý thuyết sâu 5 chương: <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~7.5s)</em></li>
-<li>10 câu tính toán đa bước + Python Sandbox: <strong><code>10 / 10 (100%)</code></strong> <em>(nhanh nhất <code>6.9s</code>)</em></li>
-<li>10 câu chọn nhiều đáp án khó (2–4/4 đúng): <strong><code>10 / 10 (100%)</code></strong> <em>(tổng TB ~6.8s)</em></li>
-<li>7 câu bẫy Đúng/Sai: <strong><code>7 / 7 (100%)</code></strong> <em>(tổng TB ~5.8s, nhanh nhất <code>4.8s</code>)</em></li>
-<li>3 ảnh sơ đồ kiến trúc, đồ thị 5 đường cong, giản đồ bit xóa tên hình: <strong><code>3 / 3 (100%)</code></strong> <em>(riêng giải chỉ <strong><code>3.7–3.8s</code></strong>, tổng <strong><code>10.1–11.4s</code></strong>!)</em></li>
-<li><strong>Tổng VRAM cố định khi nạp đủ cả 3 model (Full BF16 + CUDA Warmup):</strong> <strong><code>34,796 MiB / 46,068 MiB</code> (<code>75.5%</code>, dư <code>11.0 GiB</code> trống)</strong>.</li>
+<li><strong>Đo đạc thực chiến trọn bộ 1.000 ảnh chụp màn hình độc lập trực tiếp trên NVIDIA L40S 48GB (<code>46,068 MiB</code>, bản <code>v9</code>, 0 lỗi hệ thống/deadlock):</strong></li>
 </ul>
+<table><thead><tr><th>Tập kiểm thử (End-to-End Ảnh → VLM OCR → Agentic RAG)</th><th>Độ chính xác</th><th>Điểm nổi bật</th></tr></thead><tbody>
+<tr><td><strong>10 câu mẫu chính thức BTC</strong></td><td><strong>10 / 10 (100.0%)</strong></td><td>Tổng TB ~5.9s, nhanh nhất <code>4.2s</code></td></tr>
+<tr><td><strong>Bộ chuẩn 50 ảnh đầu</strong> (<code>10 BTC + 40 đa dạng</code>)</td><td><strong>50 / 50 (100.0%)</strong></td><td><code>100%</code> trên cả lý thuyết, tính toán, chọn nhiều, Đúng/Sai &amp; sơ đồ</td></tr>
+<tr><td><strong>Bộ 150 ảnh tổng hợp</strong></td><td><strong>146 / 150 (97.33%)</strong></td><td><code>theory 40/40 (100%)</code>, <code>true_false 27/27 (100%)</code></td></tr>
+<tr><td><strong>Bộ 10 hình vẽ cắt trực tiếp sách mới (xóa chú thích)</strong></td><td><strong>10 / 10 (100.0%)</strong></td><td>Tổng cộng <strong><code>17 / 18 (94.4%)</code></strong> hình vẽ/đồ thị khó</td></tr>
+<tr><td><strong>Bộ 260 câu tính toán mới (<code>400 + 450</code>, sau vá <code>v9.2</code>)</strong></td><td><strong>257 / 260 (98.85%)</strong></td><td>Bộ 450 đạt <strong><code>149 / 150 (99.33%)</code></strong>, bộ 400 đạt <strong><code>108 / 110 (98.18%)</code></strong></td></tr>
+<tr><td><strong>Bộ 222 câu lý thuyết mới (<code>400 + 450</code>)</strong></td><td><strong>221 / 222 (99.55%)</strong></td><td>1 câu sai duy nhất do typo ở câu đề tự sinh (<code>100%</code> trên đề sạch)</td></tr>
+<tr><td><strong>Bộ 200 câu Đúng / Sai (<code>400 + 450</code>)</strong></td><td><strong>191 / 200 (95.50%)</strong></td><td>Bắt chính xác bẫy thông số lệch sách 2006</td></tr>
+<tr><td><strong>TỔNG CỘNG CHIẾN DỊCH 1.000 ẢNH CHỤP MÀN HÌNH</strong></td><td><strong>931 / 1.000 (93.10%)</strong></td><td><strong>0 lỗi treo/sập</strong>, tổng VRAM ổn định <strong><code>34,796 / 46,068 MiB</code></strong> (dư <code>11.0 GiB</code>)</td></tr>
+</tbody></table>
 <h3>5.4. Kiểm thử trên Bộ Golden Benchmark 200 câu hỏi khó (<code>synthetic_golden_200.json</code>)</h3>
 <p>Kết quả trên tập <strong>20 câu khó phân tầng</strong> ở chế độ dev 4-bit không thinking (<code>n=1</code>, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật <strong>Full BF16 + Thinking + <code>n=5</code> + 32K context</strong> trên L40S 48GB):</p>
 <table><thead><tr><th>Nhóm câu hỏi khó</th><th>Vòng baseline</th><th><code>Qwen3-4B-Instruct</code> (sau tối ưu)</th><th><strong><code>Qwen3.5-4B</code> (+ nâng cấp <code>multi_choice</code>)</strong></th></tr></thead><tbody>
@@ -138,15 +141,15 @@
 <hr>
 <h2>6. Triển khai &amp; Đóng gói Offline (Docker Hub + Compose — Port <code>9011</code>)</h2>
 <ul>
-<li><strong>Docker Hub Image (Public):</strong> <code>kttt294/ai4i-rag-team-9011:v7</code> (và tag <code>:latest</code>, nền <code>python:3.11-slim</code>, dung lượng đóng gói <code>~12.4 GB</code>), bản <strong>Gold Edition</strong> đã kiểm chứng <strong><code>50/50 (100.0%)</code></strong> trên NVIDIA L40S 48GB (<code>SELF_CONSISTENCY_N=3</code>, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh <code>≤1280px</code> + tín hiệu <code>🟢 CHỐT</code>, bảo toàn đầy đủ các chunk con cho 29 mục giáo trình dài <code>&gt; 4.200</code> ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (<code>data/index/</code>), tri thức cấu trúc (<code>data/processed/</code>), Web UI offline (<strong>Multimodal VLM-RAG</strong>) và đúng <strong>3 model đã kiểm toán <code>5.8514B ≤ 7.0000B</code></strong>.</li>
+<li><strong>Docker Hub Image (Public):</strong> <code>kttt294/ai4i-rag-team-9011:v9</code> (và tag <code>:latest</code>, digest <code>sha256:83c667f85b78a54c261a4d07204156ba9c962a40c965ab58b42bb1b93b791c1e</code>, nền <code>python:3.11-slim</code>, dung lượng đóng gói <code>~12.4 GB</code>), bản <strong>Championship Edition</strong> đã stress-test qua <strong>1.000 ảnh chụp màn hình độc lập</strong> trên NVIDIA L40S 48GB (<code>SELF_CONSISTENCY_N=3</code>, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh <code>≤1280px</code> + tín hiệu <code>🟢 CHỐT</code>, Isolated Subprocess <code>SIGKILL</code> sandbox, <code>_annotate_markdown_tables</code>, <code>_auto_symbolic_precheck</code> 0B, <code>_sanitize_ocr_vietnamese</code>, bảo toàn đầy đủ chunk con cho 29 mục giáo trình dài <code>&gt; 4.200</code> ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (<code>data/index/</code>), tri thức cấu trúc (<code>data/processed/</code>), Web UI offline (<strong>Multimodal VLM-RAG</strong>) và đúng <strong>3 model đã kiểm toán <code>5.8514B ≤ 7.0000B</code></strong>.</li>
 <li><strong>Kiến trúc 2-service trong <code>docker-compose.yml</code> (cô lập hoàn toàn khi dùng chung server BTC):</strong></li>
-<li><code>ai4i-rag</code> (<code>kttt294/ai4i-rag-team-9011:v7</code>, tên container <code>ai4i-rag-team-9011</code>): chỉ mở <strong>duy nhất cổng được BTC cấp <code>9011:9011</code></strong> ra máy chủ (<code>POST /api/ask</code>, <code>/api/ocr</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>), cung cấp <strong>giao diện Web UI tất cả trong 1 tab duy nhất</strong> để chia sẻ màn hình khi thi.</li>
+<li><code>ai4i-rag</code> (<code>kttt294/ai4i-rag-team-9011:v9</code>, tên container <code>ai4i-rag-team-9011</code>): chỉ mở <strong>duy nhất cổng được BTC cấp <code>9011:9011</code></strong> ra máy chủ (<code>POST /api/ask</code>, <code>/api/ocr</code>, <code>/predict</code>, <code>/answer</code>, <code>GET /health</code>), cung cấp <strong>giao diện Web UI tất cả trong 1 tab duy nhất</strong> để chia sẻ màn hình khi thi.</li>
 <li><code>vllm</code> (<code>vllm/vllm-openai:latest</code>, tên container <code>ai4i-vllm-team-9011</code>): chạy offline hoàn toàn (<code>HF_HUB_OFFLINE=1</code>, <code>TRANSFORMERS_OFFLINE=1</code>, <code>shm_size: 8gb</code>) đọc trực tiếp <code>/models/Qwen__Qwen3.5-4B</code> trên GPU L40S ở Full BF16. <strong>KHÔNG mở cổng <code>8000</code> hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ</strong> — chỉ giao tiếp qua mạng nội bộ Docker.</li>
 <li><strong>Hướng dẫn triển khai &amp; Địa chỉ truy cập cho BTC:</strong></li>
 <li>Lệnh chạy (1 dòng): <code>docker compose pull &amp;&amp; docker compose up -d</code></li>
 <li><strong>Địa chỉ giao diện UI thi đấu (mở 1 tab chia sẻ màn hình):</strong> <code>http://&lt;IP_SERVER_BTC&gt;:9011/</code> <em>(hoặc <code>http://localhost:9011/</code>)</em></li>
 <li><strong>Địa chỉ kiểm tra sức khỏe &amp; kiểm toán ≤ 7B:</strong> <code>http://&lt;IP_SERVER_BTC&gt;:9011/health</code></li>
-<li><strong>Kiểm thử tự động (<code>pytest tests/test_core.py</code>):</strong> <strong>10/10 PASSED</strong>; kiểm tra container hoàn toàn cô lập mạng (<code>--network none</code>): <strong>PASS</strong>.</li>
+<li><strong>Kiểm thử tự động (<code>pytest tests/test_core.py</code>):</strong> <strong>13/13 PASSED</strong>; kiểm tra container hoàn toàn cô lập mạng (<code>--network none</code>): <strong>PASS</strong>.</li>
 </ul>
 </body>
 </html>

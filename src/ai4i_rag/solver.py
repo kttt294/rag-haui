@@ -21,7 +21,7 @@ from .config import Settings
 from .llm_client import LLMGeneration, LocalVLLMClient, normalize_image_data_url
 from .parser import ParsedQuestion, parse_question
 from .retriever import HybridRetriever, RetrievedContext
-from .sandbox import SandboxResult, run_python_math
+from .sandbox import SandboxResult, bit_stuff, crc_remainder, run_python_math
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL | re.IGNORECASE)
 _PYTHON_BLOCK_RE = re.compile(r"```python\s*(.*?)\s*```", flags=re.DOTALL | re.IGNORECASE)
@@ -55,15 +55,16 @@ _SYS_SINGLE = """Bạn là chuyên gia Mạng truyền thông công nghiệp (gi
 Nhiệm vụ: Chọn ĐÚNG 1 ĐÁP ÁN DUY NHẤT bám sát 100% tài liệu giáo trình được cung cấp.
 QUY TẮC BẮT BUỘC:
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
-- Xuất NGAY 1 khối ```json ... ``` duy nhất, đặt `explanation` (ngắn gọn tối đa 2 câu, nêu rõ con số/trích dẫn) TRƯỚC `answers`:
+- Xuất NGAY 1 khối ```json ... ``` duy nhất, đặt `explanation` (ngắn gọn tối đa 2 câu, nêu rõ con số/trích dẫn) và `matched_option_text` (chép ngắn gọn chữ cái + nội dung phương án khớp nhất, ví dụ `"D. DD (Device Description)"`) TRƯỚC `answers` để không bao giờ khoanh nhầm chữ cái:
 ```json
 {
   "explanation": "Ngắn gọn <= 40 từ kèm trích dẫn mục/trang sách",
+  "matched_option_text": "A. <nội dung ngắn phương án A>",
   "answers": ["A"],
   "insufficient_context": false
 }
 ```
-Lưu ý: `answers` BẮT BUỘC chứa ĐÚNG 1 chữ cái hợp lệ trong các phương án đã cho."""
+Lưu ý: `answers` BẮT BUỘC chứa ĐÚNG 1 chữ cái hợp lệ khớp với `matched_option_text`."""
 
 _SYS_MULTI = """Bạn là chuyên gia Mạng truyền thông công nghiệp (giáo trình Hoàng Minh Sơn).
 Nhiệm vụ: Trả lời câu hỏi CHỌN NHIỀU ĐÁP ÁN (có thể có 2, 3 hoặc 4 đáp án đúng!).
@@ -88,14 +89,14 @@ QUY TẮC BẮT BUỘC:
 _SYS_TRUE_FALSE = """Bạn là chuyên gia Mạng truyền thông công nghiệp (giáo trình Hoàng Minh Sơn).
 Nhiệm vụ: Đánh giá khách quan xem phát biểu là ĐÚNG (`A`) hay SAI (`B`) so với tài liệu giáo trình.
 QUY TẮC BẮT BUỘC:
-- So sánh từng vế của phát biểu với đúng câu chữ trong tài liệu giáo trình:
-  * Nếu toàn bộ các vế đều khớp nghĩa với giáo trình → `verdict: "Đúng"`, `answers: ["A"]`.
-  * Nếu có bất kỳ chi tiết nào đảo ngược chiều bao hàm, sai đối tượng, sai phạm vi hoặc mâu thuẫn giáo trình → `verdict: "Sai"`, `answers: ["B"]`.
+- So sánh từng vế của phát biểu với đúng nội dung kỹ thuật trong tài liệu giáo trình:
+  * Nếu toàn bộ các ý kỹ thuật đều ĐÚNG theo giáo trình (kể cả khi diễn đạt lại bằng từ đồng nghĩa tiếng Việt như "hai dây tín hiệu" ↔ "hai dây dẫn mang tín hiệu") → `verdict: "Đúng"`, `answers: ["A"]`.
+  * CHỈ đánh `verdict: "Sai"`, `answers: ["B"]` khi có sai lệch kỹ thuật thực sự (đảo ngược chiều bao hàm/cực tính, sai con số, sai tên giao thức/lớp OSI, sai cột bảng, hoặc mâu thuẫn trực tiếp với giáo trình).
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
 - Đặt `explanation` rồi `verdict` (`"Đúng"` hoặc `"Sai"`) TRƯỚC `answers` để `answers` khớp tuyệt đối 100% với kết luận vừa viết:
 ```json
 {
-  "explanation": "Đối chiếu ngắn gọn <= 35 từ với câu gốc giáo trình",
+  "explanation": "Đối chiếu ngắn gọn <= 35 từ với nội dung giáo trình",
   "verdict": "Đúng",
   "answers": ["A"],
   "insufficient_context": false
@@ -106,12 +107,16 @@ _SYS_MULTI_SINGLE_OPT = """Bạn là chuyên gia Mạng truyền thông công ng
 Nhiệm vụ: Kiểm tra ĐỘC LẬP **CHỈ 1 PHƯƠNG ÁN DUY NHẤT** bên dưới có phải là MỘT đáp án ĐÚNG của câu hỏi chọn nhiều đáp án hay không.
 QUY TẮC BẮT BUỘC:
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
-- LƯU Ý CỰC QUAN TRỌNG: Câu hỏi chọn nhiều đáp án thường chia một danh sách lớn (ví dụ 4 tiêu chí, 8 hệ thống bus, 3 dịch vụ) ra thành 4 phương án A, B, C, D khác nhau. Do đó, phương án đang kiểm tra **CHỈ CẦN LÀ MỘT PHẦN ĐÚNG / THUỘC NHÓM ĐƯỢC HỎI** là `is_correct: true` — TUYỆT ĐỐI KHÔNG bác bỏ chỉ vì phương án đơn lẻ này không liệt kê hết các mục nằm ở phương án khác!
-- Nếu bản thân phương án liệt kê nhiều tên (ví dụ "X, Y và Z"), kiểm tra từng tên trong phương án: TẤT CẢ các tên trong phương án đó đều thuộc nhóm câu hỏi yêu cầu → `is_correct: true`; chỉ đánh `false` khi có ít nhất 1 tên trong phương án SAI hoặc KHÔNG thuộc nhóm câu hỏi yêu cầu.
-- Viết `reason` (ngắn <= 30 từ, trích dẫn chính xác sách) TRƯỚC `is_correct`, và đảm bảo `is_correct` KHỚP TUYỆT ĐỐI với kết luận trong `reason` (không tự mâu thuẫn!):
+- LƯU Ý 1 (Chia nhỏ danh sách): Câu hỏi chọn nhiều đáp án thường chia một danh sách lớn ra 4 phương án A, B, C, D. Do đó, phương án đang kiểm tra **CHỈ CẦN LÀ MỘT PHẦN ĐÚNG / THUỘC NHÓM ĐƯỢC HỎI** là `is_correct: true` — KHÔNG bác bỏ chỉ vì nó không liệt kê hết các mục nằm ở phương án khác.
+- LƯU Ý 2 (Phương án ghép nhiều tên): Nếu bản thân phương án liệt kê nhiều tên (ví dụ "X và Y"), TẤT CẢ các tên trong phương án đó đều phải đúng theo tài liệu mới `true`; chỉ cần 1 tên sai → `false`.
+- LƯU Ý 3 (Phân biệt đối tượng, cột bảng & phương án mâu thuẫn):
+  * Kiểm tra chặt đúng ĐỐI TƯỢNG được hỏi (ví dụ: bus đường thẳng ≠ mạch vòng tích cực; PROFIBUS ≠ Modbus). Gán nhầm nhược điểm/thông số của hệ thống khác → `false`.
+  * Nếu câu hỏi dựa vào Bảng (ví dụ Bảng 5.1), phải đọc rõ từng cặp `(Tên cột = X hay 0)` trong `reason` trước khi kết luận, tuyệt đối không nhìn nhầm cột!
+  * Nếu một phương án khác trong câu hỏi phát biểu MÂU THUẪN TRỰC TIẾP với phương án này về cùng một con số (ví dụ cùng nói địa chỉ broadcast nhưng hai số khác nhau), đối chiếu thật kỹ con số gốc trong giáo trình — KHÔNG ĐƯỢC cùng đánh `true` cho hai phát biểu mâu thuẫn!
+- Viết `reason` (ngắn <= 35 từ, trích dẫn chính xác sách) TRƯỚC `is_correct`, và đảm bảo `is_correct` KHỚP TUYỆT ĐỐI với kết luận trong `reason`:
 ```json
 {
-  "reason": "Trích dẫn ngắn gọn <= 30 từ từ tài liệu giáo trình",
+  "reason": "Trích dẫn ngắn gọn <= 35 từ từ tài liệu giáo trình",
   "is_correct": true,
   "insufficient_context": false
 }
@@ -121,19 +126,23 @@ _SYS_CALC_CODE = """Bạn là kỹ sư tính toán Mạng truyền thông công 
 Nhiệm vụ: Viết 1 đoạn code Python ngắn, chính xác tuyệt đối để tính mọi đại lượng của bài toán dựa trên công thức trong giáo trình.
 QUY TẮC BẮT BUỘC:
 - KHÔNG viết bất kỳ văn bản giải thích nào bên ngoài khối code. Xuất NGAY ```python ... ```!
-- Có sẵn `math`, `sqrt`, `log2`, `bit_stuff(bits, n=5)` (trả về `(chuỗi_sau_nhồi, số_bit_0_đã_nhồi)`), và `crc_remainder(data_bits, gen_bits)` (trả về `(phần_dư_R, chuỗi_gửi_D)`). Với bài nhồi bit hoặc CRC, HÃY GỌI TRỰC TIẾP `bit_stuff(...)` / `crc_remainder(...)`!
-- Chú ý đơn vị (kbit/s = 1e3, Mbit/s = 1e6, 1 kbit trong bản tin nêu rõ nếu 1024 bit, μs = 1e-6 s, c = 3e8 m/s).
+- ĐÃ CÓ SẴN các hàm chuẩn trong môi trường: `math`, `sqrt`, `log2`, `bit_stuff(bits, n=5)` (trả về `(chuỗi_sau_nhồi, số_bit_0_đã_nhồi)`), và `crc_remainder(data_bits, gen_bits)` (trả về `(phần_dư_R, chuỗi_gửi_D)`).
+- **QUY TẮC CRC & NHỒI BIT:** Với MỌI bài CRC hoặc nhồi bit, **BẮT BUỘC GỌI TRỰC TIẾP `crc_remainder(I, G)` hoặc `bit_stuff(bits, n)`** — TUYỆT ĐỐI KHÔNG tự viết vòng lặp XOR/chia tay (dễ sai bit)!
+- **KIỂM TRA ĐỦ MỌI THÀNH PHẦN PHỤ TRONG ĐỀ & GIÁO TRÌNH:** Đọc kỹ từng cụm từ điều kiện trong đề trước khi lập công thức: ví dụ "bao gồm cả 3 bit lặng / Interframe Space" (còn nếu ghi "KHÔNG tính 3 bit lặng" thì tuyệt đối KHÔNG cộng 3), "có 1 bit parity và 1 bit stop", khung Modbus ASCII gồm đầy đủ `:` (1) + địa chỉ (2) + mã hàm (2) + dữ liệu (2*byte) + LRC (2) + CR/LF (2) ký tự (mỗi ký tự 10 bit nếu có parity), đơn vị (`kbit/s = 1e3`, `Mbit/s = 1e6`, `μs = 1e-6 s`, `c = 3e8 m/s`). Nếu đề bài ĐÃ ghi rõ biểu thức trong ngoặc (ví dụ `RTU: 11 bit/ký tự cho 4+d byte` thì `4+d` ĐÃ gồm địa chỉ + mã hàm + 2 byte CRC — KHÔNG tự cộng thêm 2 byte CRC lần nữa; `':' + 2 + 2 + 2d + 2 + 2` thì `':'` là 1 ký tự), PHẢI dùng chính xác biểu thức đó!
 - CHỈ `print(...)` tên đại lượng và giá trị số/chuỗi tính được. TUYỆT ĐỐI KHÔNG in chữ "Đáp án đúng: A/B/C/D" trong code Python!"""
 
 _SYS_CALC_FINAL = """Bạn là chuyên gia Mạng truyền thông công nghiệp.
-Dựa vào tài liệu giáo trình VÀ kết quả số chính xác từ Python Sandbox bên dưới, đối chiếu giá trị số tính được với các phương án A, B, C, D để chọn đáp án khớp nhất.
+Dựa vào tài liệu giáo trình VÀ các kết quả từ Python Sandbox bên dưới, đối chiếu cẩn thận với từng phương án A, B, C, D để chọn ĐÚNG 1 đáp án.
 QUY TẮC BẮT BUỘC:
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
-- Đặt `explanation` TRƯỚC `answers` để đảm bảo `answers` khớp 100% với con số vừa đối chiếu:
+- Nếu có nhiều lần chạy Python cho kết quả khác nhau, tự đối chiếu với công thức giáo trình và đầy đủ điều kiện đề bài (ví dụ có cộng bit lặng, đủ ký tự khung `:`, `CR+LF`, bit kiểm tra góc `(r+1)*(c+1)` cho parity 2 chiều, bit parity…) để chọn kết quả Python ĐÚNG nhất.
+- **CÂU HỎI NGƯỠNG / BẤT ĐẲNG THỨC:** Khi đề hỏi *"phải nhỏ hơn bao nhiêu / ngưỡng nào"* (`l < 512 m`) HOẶC *"phải lớn hơn bao nhiêu / lớn hơn ngưỡng nào"* (`n > 250 bit`), thì đáp án ĐÚNG chính là **GIÁ TRỊ NGƯỠNG** (`512 m` hoặc `250 bit`) — TUYỆT ĐỐI KHÔNG tự chọn một số nhỏ hơn hay lớn hơn tùy ý khác (như `256 m` hay `500 bit`)!
+- **ĐỐI CHIẾU ĐÚNG CHỮ CÁI & THỨ TỰ:** Kiểm tra đúng THỨ TỰ các đại lượng *"lần lượt"* (số thứ nhất khớp vế 1, số thứ hai khớp vế 2 — không nhầm với phương án đảo ngược thứ tự!). Trước khi ghi `answers`, BẮT BUỘC chép lại nguyên văn phương án khớp nhất vào `matched_option_text` (bắt đầu bằng chữ cái `A.` / `B.` / `C.` / `D.`) để đảm bảo kiểm tra đủ TẤT CẢ các vế (ví dụ cả số chính lẫn `P = 1` vs `P = 0`, cả số bit phát hiện lẫn số bit sửa) và KHÔNG bao giờ khoanh nhầm chữ cái!
 ```json
 {
-  "explanation": "Công thức + giá trị Python tính được + khớp phương án nào (<= 40 từ)",
-  "answers": ["D"],
+  "explanation": "Công thức + giá trị Python tính được (<= 45 từ)",
+  "matched_option_text": "C. <chép nguyên văn nội dung phương án C khớp hoàn toàn>",
+  "answers": ["C"],
   "insufficient_context": false
 }
 ```"""
@@ -202,6 +211,24 @@ def _parse_single_generation(gen: LLMGeneration, pq: ParsedQuestion) -> tuple[li
                     else:
                         option_verdicts[ku] = bool(v)
         ans = _normalize_answers(obj.get("answers"), valid_keys, pq.question_type, allow_empty=True)
+        # For single_choice with matched_option_text, verify BODY text against pq.options first
+        # (catches rare letter-slip like "B. 128 bit = 512 us" when 128 bit is actually Option A!)
+        if pq.question_type == "single_choice" and isinstance(obj.get("matched_option_text"), str):
+            raw_mot = obj["matched_option_text"].strip()
+            body_mot = re.sub(r"^\s*[A-E]\s*[\.\):]\s*", "", raw_mot, flags=re.IGNORECASE).strip()
+            body_norm = re.sub(r"\s+", " ", body_mot).lower()
+            matched_keys: list[str] = []
+            if len(body_norm) >= 6:
+                for k in valid_keys:
+                    opt_norm = re.sub(r"\s+", " ", pq.options.get(k, "")).strip().lower()
+                    if opt_norm and (body_norm == opt_norm or body_norm in opt_norm or opt_norm in body_norm):
+                        matched_keys.append(k)
+            if len(matched_keys) == 1:
+                ans = [matched_keys[0]]
+            else:
+                m_opt = re.match(r"^\s*([A-E])\s*[\.\):]", raw_mot, re.IGNORECASE)
+                if m_opt and m_opt.group(1).upper() in valid_keys:
+                    ans = [m_opt.group(1).upper()]
         # For true_false, enforce strict consistency with explicit "verdict" ("Đúng" -> A, "Sai" -> B)!
         if pq.question_type == "true_false" and isinstance(obj.get("verdict"), str):
             v_low = obj["verdict"].strip().lower()
@@ -274,6 +301,233 @@ def _aggregate_votes(
     return list(winner_tuple), round(conf, 3), detail, best_expl, insuff_ratio >= 0.5
 
 
+def _levenshtein(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        curr = [i]
+        for j, cb in enumerate(b, 1):
+            curr.append(min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + (0 if ca == cb else 1)))
+        prev = curr
+    return prev[-1]
+
+
+def _poly_to_bits(expr: str) -> str | None:
+    """Convert binary polynomial like 'x^4 + x + 1' or 'x³ + x² + 1' to bit string '10011'/'1101'."""
+    sup_map = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+    s = expr.translate(sup_map).lower().replace(" ", "")
+    terms = [t for t in s.split("+") if t]
+    if not terms:
+        return None
+    exps: set[int] = set()
+    for t in terms:
+        if t == "1":
+            exps.add(0)
+        elif t == "x":
+            exps.add(1)
+        else:
+            m = re.fullmatch(r"x\^?(\d+)", t)
+            if not m:
+                return None
+            exps.add(int(m.group(1)))
+    deg = max(exps)
+    if deg < 2 or deg > 16:
+        return None
+    return "".join("1" if p in exps else "0" for p in range(deg, -1, -1))
+
+
+def _unstuff_audit(cand_bits: str, n: int = 5) -> tuple[bool, str, int, str]:
+    """Verify whether cand_bits obeys bit-stuffing invariant (every n consecutive '1's followed by stuffed '0')."""
+    orig: list[str] = []
+    ones = 0
+    inserted = 0
+    i = 0
+    L = len(cand_bits)
+    while i < L:
+        ch = cand_bits[i]
+        if ch not in ("0", "1"):
+            i += 1
+            continue
+        orig.append(ch)
+        if ch == "1":
+            ones += 1
+            if ones == n:
+                if i + 1 >= L:
+                    return False, "", 0, f"kết thúc bằng {n} bit '1' liên tiếp mà không có bit '0' nhồi theo sau"
+                if cand_bits[i + 1] != "0":
+                    return False, "", 0, f"tồn tại > {n} bit '1' liên tiếp (vi phạm quy tắc nhồi bit)"
+                inserted += 1
+                ones = 0
+                i += 2
+                continue
+        else:
+            ones = 0
+        i += 1
+    return True, "".join(orig), inserted, "hợp lệ"
+
+
+def _auto_symbolic_precheck(pq: ParsedQuestion) -> tuple[list[str], str | None, str | None, bool]:
+    """Deterministic 0B symbolic verification for CRC, Bit-Stuffing, and UART Parity (<0.001s).
+
+    Returns (reports, code_preview, stdout_preview, skip_llm_codegen).
+    """
+    q = pq.question or ""
+    q_low = q.lower()
+    reports: list[str] = []
+    code_prev: str | None = None
+    out_prev: str | None = None
+    skip_codegen = False
+
+    # 1. Deterministic CRC verification (0B)
+    if "crc" in q_low:
+        m_i = re.search(
+            r"(?:nguồn|dữ\s*liệu|thông\s*tin|chuỗi(?:\s+bit)?|\bI)\s*[=:]?\s*['\"]?([01]{5,})['\"]?",
+            q,
+            re.IGNORECASE,
+        )
+        data_i = m_i.group(1) if m_i else None
+        gen_g: str | None = None
+        m_g_bin = re.search(
+            r"(?:nhị\s*phân|G(?:\(x\))?|đa\s*thức\s*(?:phát|sinh)|chuỗi\s*sinh)[^01]{0,28}?\b(1[01]{2,16})\b",
+            q,
+            re.IGNORECASE,
+        )
+        if m_g_bin and m_g_bin.group(1) != data_i:
+            gen_g = m_g_bin.group(1)
+        if not gen_g:
+            m_poly = re.search(
+                r"G(?:\(x\))?\s*=\s*([xX0-9\^\+\s⁰¹²³⁴⁵⁶⁷⁸⁹]+)",
+                q,
+            )
+            if m_poly:
+                gen_g = _poly_to_bits(m_poly.group(1))
+        if data_i and gen_g and len(gen_g) >= 3:
+            rem, frame = crc_remainder(data_i, gen_g)
+            out_txt = f"I={data_i}, G={gen_g}, R={rem}, D={frame}"
+            reports.append(
+                f"[Kiểm chứng CRC chuẩn xác (0B Python Sandbox)]\n"
+                f"Dãy bit nguồn I = {data_i} ({len(data_i)} bit)\n"
+                f"Đa thức phát G = {gen_g} (bậc n = {len(gen_g) - 1})\n"
+                f"Phần dư R = {rem} ({len(rem)} bit)\n"
+                f"Dãy bit gửi đi D = P + R = {frame}"
+            )
+            code_prev = f"rem, frame = crc_remainder('{data_i}', '{gen_g}')\nprint(rem, frame)"
+            out_prev = out_txt
+            if not re.search(r"thời\s*gian|tốc\s*độ|hiệu\s*suất|baud|kbit|mbit|\bms\b|μs|\bus\b", q_low):
+                skip_codegen = True
+
+    # 2. Deterministic Bit-Stuffing + Option Mathematical Invariant Audit (0B)
+    if ("nhồi bit" in q_low or "bit stuff" in q_low) and re.search(r"\b[01]{6,}\b", q):
+        m_n = re.search(r"sau(?:\s+đúng)?\s*(\d+)\s*bit\s*['\"]?1", q_low)
+        n_ones = int(m_n.group(1)) if m_n else 5
+        m_s = re.search(r"\b([01]{6,})\b", q)
+        if m_s and 2 <= n_ones <= 8:
+            src_bits = m_s.group(1)
+            stuffed, cnt = bit_stuff(src_bits, n_ones)
+            lines = [
+                f"[Kiểm chứng Nhồi bit & Bất biến toán học từng phương án (0B Python Sandbox)]",
+                f"- Chuỗi OCR đọc được: '{src_bits}' -> bit_stuff(n={n_ones}) = '{stuffed}' (nhồi {cnt} bit '0').",
+            ]
+            exact_match_key: str | None = None
+            valid_opt_summary: list[tuple[int, str]] = []
+            for k, v in pq.options.items():
+                m_cand = re.search(r"\b([01]{6,})\b", v)
+                if not m_cand:
+                    continue
+                cand = m_cand.group(1)
+                if re.search(r"nhồi\s+\d+\s+bit\s*['\"]?1", v, re.IGNORECASE):
+                    lines.append(f"  * Phương án {k}: SAI QUY TẮC (nhồi bit sau {n_ones} bit '1' phải chèn bit '0', không chèn bit '1').")
+                    continue
+                ok, orig_t, ins_t, msg = _unstuff_audit(cand, n_ones)
+                if not ok:
+                    lines.append(f"  * Phương án {k} ('{cand}'): SAI BẤT BIẾN — {msg}.")
+                    continue
+                m_cnt = re.search(r"(\d+)\s*bit\s*['\"]?0", v, re.IGNORECASE)
+                stated_cnt = int(m_cnt.group(1)) if m_cnt else None
+                if stated_cnt is not None and stated_cnt != ins_t:
+                    lines.append(
+                        f"  * Phương án {k} ('{cand}'): MÂU THUẪN SỐ BIT NHỒI — ghi nhồi {stated_cnt} bit '0' "
+                        f"nhưng giải nhồi thực tế chỉ có {ins_t} bit '0' được chèn!"
+                    )
+                    continue
+                dist = _levenshtein(orig_t, src_bits)
+                if cand == stuffed and (stated_cnt is None or stated_cnt == cnt):
+                    exact_match_key = k
+                valid_opt_summary.append((dist, k))
+                lines.append(
+                    f"  * Phương án {k} ('{cand}'): HỢP LỆ (nhồi {ins_t} bit '0', chuỗi gốc giải ngược='{orig_t}', "
+                    f"sai khác so với chuỗi OCR = {dist} bit)."
+                )
+            if exact_match_key:
+                lines.append(
+                    f"=> KẾT LUẬN CHÍNH XÁC TUYỆT ĐỐI (0B): Khớp 100% với chuỗi gốc -> BẮT BUỘC CHỌN Phương án {exact_match_key}."
+                )
+                skip_codegen = True
+            elif len(valid_opt_summary) == 1:
+                lines.append(
+                    f"=> KẾT LUẬN CHÍNH XÁC TUYỆT ĐỐI (0B): Chuỗi OCR lệch {valid_opt_summary[0][0]} bit do mật độ bit dày; "
+                    f"DUY NHẤT Phương án {valid_opt_summary[0][1]} thỏa mãn toàn bộ bất biến toán học nhồi bit -> BẮT BUỘC CHỌN Phương án {valid_opt_summary[0][1]}!"
+                )
+                skip_codegen = True
+            reports.append("\n".join(lines))
+            if code_prev is None:
+                code_prev = f"stuffed, cnt = bit_stuff('{src_bits}', {n_ones})\nprint(stuffed, cnt)"
+                out_prev = f"stuffed={stuffed}, cnt={cnt}"
+
+    # 3. Deterministic UART Parity Bit Count (0B)
+    if "parity" in q_low:
+        m_byte = re.search(r"\b([01]{7,8})\b", q)
+        if m_byte:
+            bstr = m_byte.group(1)
+            ones = bstr.count("1")
+            even_p = ones % 2
+            odd_p = 1 - even_p
+            reports.append(
+                f"[Kiểm chứng Parity UART (0B Python Sandbox)]\n"
+                f"Byte dữ liệu = {bstr} có đúng {ones} bit '1':\n"
+                f"- Nếu đề ghi Parity CHẴN (Even): P = {even_p} (tổng {ones + even_p} bit '1' là số chẵn)\n"
+                f"- Nếu đề ghi Parity LẺ (Odd): P = {odd_p} (tổng {ones + odd_p} bit '1' là số lẻ)"
+            )
+
+    # 4. Deterministic Octal -> Binary & Polynomial Conversion (0B, e.g. CRC generator G = {253})
+    if "bát phân" in q_low or "octal" in q_low:
+        m_oct = re.search(r"\{\s*([0-7]{2,6})\s*\}", q)
+        if m_oct:
+            oct_str = m_oct.group(1)
+            val = int(oct_str, 8)
+            bin_str = bin(val)[2:]
+            deg = len(bin_str) - 1
+            terms: list[str] = []
+            for idx, bit in enumerate(bin_str):
+                if bit == "1":
+                    p = deg - idx
+                    if p == 0:
+                        terms.append("1")
+                    elif p == 1:
+                        terms.append("x")
+                    else:
+                        terms.append(f"x^{p}")
+            poly_str = " + ".join(terms)
+            reports.append(
+                f"[Kiểm chứng chuyển đổi Bát phân -> Nhị phân & Đa thức (0B Python Sandbox)]\n"
+                f"- Số bát phân (octal): {{{oct_str}}} (mỗi chữ số octal = 3 bit nhị phân)\n"
+                f"- Giá trị thập phân: {val}\n"
+                f"- Dạng nhị phân chuẩn: {{{bin_str}}} ({len(bin_str)} bit)\n"
+                f"- Dạng đa thức chuẩn: {poly_str}"
+            )
+            if code_prev is None:
+                code_prev = f"b = bin(int('{oct_str}', 8))[2:]\nprint(b)"
+                out_prev = f"oct={oct_str}, bin={bin_str}, poly={poly_str}"
+            skip_codegen = True
+
+    return reports, code_prev, out_prev, skip_codegen
+
+
 class AdaptiveRAGSolver:
     def __init__(self, cfg: Settings, retriever: HybridRetriever, llm: LocalVLLMClient) -> None:
         self.cfg = cfg
@@ -286,8 +540,9 @@ class AdaptiveRAGSolver:
             "\n\n=== LƯU Ý QUAN TRỌNG VỀ ẢNH ĐÍNH KÈM ===\n"
             "Ảnh gốc của câu hỏi (kèm sơ đồ/đồ thị/giản đồ) được đính kèm trực tiếp ở đầu tin nhắn này. "
             "Hãy QUAN SÁT TRỰC TIẾP trên ảnh gốc (đọc chính xác tọa độ từng đường cong trên đồ thị, "
-            "đọc chính xác từng mũi tên và thông số gắn với đúng nhánh/đoạn trên sơ đồ) kết hợp đối chiếu "
-            "với tài liệu giáo trình truy xuất ở trên để chọn đáp án chính xác tuyệt đối — KHÔNG tin mù quáng mô tả tóm tắt nếu khác ảnh gốc!"
+            "đọc chính xác từng mũi tên/thông số trên sơ đồ, quan sát kỹ CẢ hai nửa trái và phải của giản đồ sóng) "
+            "kết hợp đối chiếu chặt với tên Hình và nội dung giáo trình truy xuất ở trên để đảm bảo MỌI vế của phương án chọn đều khớp hoàn toàn với ảnh gốc lẫn giáo trình — "
+            "TUYỆT ĐỐI KHÔNG chọn phương án có vế mâu thuẫn với những gì chính bạn vừa nhận diện!"
             if has_image
             else ""
         )
@@ -331,44 +586,57 @@ class AdaptiveRAGSolver:
                     )
             return reports, b_code, b_out
 
-        # Arena Turbo fast path: 1 deterministic Python script (~1s); fallback to n=3 only if it fails!
-        if not enable_thinking:
-            fast_gens = await self.llm.generate_batch(
-                system_prompt=_SYS_CALC_CODE,
-                user_prompt=base_prompt,
-                n=1,
-                temperature=0.0,
-                max_tokens=384,
-                timeout_sec=min(25.0, max(10.0, remaining_sec * 0.35)),
-                enable_thinking=False,
-                image_url=image_url,
-            )
-            exec_reports, best_code, best_stdout = _exec_code_gens(fast_gens)
-            if not exec_reports:
-                retry_gens = await self.llm.generate_batch(
+        # Deterministic 0B symbolic pre-check (CRC / Bit-Stuffing invariant / UART Parity, <0.001s)
+        pre_reports, pre_code, pre_out, skip_codegen = _auto_symbolic_precheck(pq)
+
+        # Parallel Multi-Script Python Self-Consistency: generate n=3 independent scripts in 1 GPU batch (~1.5s)
+        # so a single careless counting/CRC bug cannot cause unanimous false consensus!
+        exec_reports: list[str] = []
+        best_code: str | None = None
+        best_stdout: str | None = None
+        if not skip_codegen:
+            code_n = min(3, max(1, n_runs))
+            if not enable_thinking:
+                fast_gens = await self.llm.generate_batch(
                     system_prompt=_SYS_CALC_CODE,
                     user_prompt=base_prompt,
-                    n=min(3, max(1, n_runs)),
-                    temperature=0.35,
-                    max_tokens=512,
-                    timeout_sec=min(30.0, max(10.0, remaining_sec * 0.4)),
+                    n=code_n,
+                    temperature=0.22 if code_n > 1 else 0.0,
+                    max_tokens=480,
+                    timeout_sec=min(28.0, max(10.0, remaining_sec * 0.38)),
                     enable_thinking=False,
                     image_url=image_url,
                 )
-                exec_reports, best_code, best_stdout = _exec_code_gens(retry_gens)
-        else:
-            code_n = min(3, max(1, n_runs))
-            code_gens = await self.llm.generate_batch(
-                system_prompt=_SYS_CALC_CODE,
-                user_prompt=base_prompt,
-                n=code_n,
-                temperature=0.3 if code_n > 1 else 0.1,
-                max_tokens=1536,
-                timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
-                enable_thinking=True,
-                image_url=image_url,
-            )
-            exec_reports, best_code, best_stdout = _exec_code_gens(code_gens)
+                exec_reports, best_code, best_stdout = _exec_code_gens(fast_gens)
+                if not exec_reports and not pre_reports:
+                    retry_gens = await self.llm.generate_batch(
+                        system_prompt=_SYS_CALC_CODE,
+                        user_prompt=base_prompt,
+                        n=code_n,
+                        temperature=0.35,
+                        max_tokens=512,
+                        timeout_sec=min(30.0, max(10.0, remaining_sec * 0.4)),
+                        enable_thinking=False,
+                        image_url=image_url,
+                    )
+                    exec_reports, best_code, best_stdout = _exec_code_gens(retry_gens)
+            else:
+                code_gens = await self.llm.generate_batch(
+                    system_prompt=_SYS_CALC_CODE,
+                    user_prompt=base_prompt,
+                    n=code_n,
+                    temperature=0.3 if code_n > 1 else 0.1,
+                    max_tokens=1536,
+                    timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
+                    enable_thinking=True,
+                    image_url=image_url,
+                )
+                exec_reports, best_code, best_stdout = _exec_code_gens(code_gens)
+
+        if pre_reports:
+            exec_reports = pre_reports + exec_reports
+            if best_code is None:
+                best_code, best_stdout = pre_code, pre_out
 
         if exec_reports:
             sys_prompt = _SYS_CALC_FINAL
@@ -378,7 +646,7 @@ class AdaptiveRAGSolver:
                 sys_prompt = _SYS_TRUE_FALSE
             final_prompt = (
                 base_prompt
-                + "\n\n=== KẾT QUẢ TÍNH TOÁN CHÍNH XÁC TỪ PYTHON SANDBOX ===\n"
+                + "\n\n=== KẾT QUẢ TÍNH TOÁN TỪ PYTHON SANDBOX (N=3 LẦN CHẠY ĐỘC LẬP) ===\n"
                 + "\n\n".join(exec_reports)
             )
             final_gens = await self.llm.generate_batch(
@@ -386,7 +654,7 @@ class AdaptiveRAGSolver:
                 user_prompt=final_prompt,
                 n=n_runs,
                 temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                max_tokens=2048 if enable_thinking else 512,
+                max_tokens=2048 if enable_thinking else 768,
                 timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
                 enable_thinking=enable_thinking,
             )
@@ -432,8 +700,8 @@ class AdaptiveRAGSolver:
             seen: set[str] = set()
             total = 0
             limit = 16000 if not escalated else 26000
-            # Interleave: Top-2 option-specific passages first, then Top-3 shared question-overview passages!
-            ordered = list(opt_ctx.passages[:2]) + list(base_ctx.passages[:3]) + list(opt_ctx.passages[2:4])
+            # Interleave: Top-3 option-specific passages (including sub-clauses) first, then Top-3 shared overview passages!
+            ordered = list(opt_ctx.passages[:3]) + list(base_ctx.passages[:3]) + list(opt_ctx.passages[3:5])
             for p in ordered:
                 if p.get("is_full_parent", True) and p.get("parent_id"):
                     dedup_key = f"parent:{p['parent_id']}"
@@ -495,6 +763,10 @@ class AdaptiveRAGSolver:
                         reason = g.content.strip()[:160]
             return yes_v, valid_v, insuff_v, reason
 
+        all_opts_ref = "\n".join(f"  {k}. {pq.options[k]}" for k in valid_keys)
+        avg_opt_len = sum(len(pq.options[k]) for k in valid_keys) / max(1, len(valid_keys))
+        show_contrast_ref = avg_opt_len >= 55.0
+
         async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, str, bool, list[dict]]:
             opt_txt = pq.options[opt_key]
             sub_pq = parse_question(
@@ -509,10 +781,73 @@ class AdaptiveRAGSolver:
             except Exception:
                 opt_ctx = base_ctx
 
+            # Compound-option sub-clause BM25 augmentation (<1ms CPU): if an option pairs multiple systems
+            # (e.g. "PROFIBUS-PA (kỹ thuật MBP) và INTERBUS-Loop"), ensure EACH clause has direct textbook evidence!
+            sub_clauses = [
+                c.strip()
+                for c in re.split(r"\s+và\s+|[,;/]+", opt_txt)
+                if len(c.strip()) >= 4
+            ]
+            if len(sub_clauses) >= 2 and getattr(self.retriever, "bm25", None) is not None and getattr(self.retriever, "chunks", None):
+                extra_passages: list[dict] = []
+                existing_cids = {p.get("chunk_id") for p in opt_ctx.passages}
+                existing_pids = {p.get("parent_id") for p in opt_ctx.passages if p.get("is_full_parent", True)}
+                for clause in sub_clauses[:4]:
+                    hits = self.retriever.bm25.search(f"{clause} {pq.question}", top_k=2)
+                    for cid, sc in hits:
+                        chk = self.retriever.chunks.get(cid)
+                        if not chk:
+                            continue
+                        pid = chk.get("parent_id", cid)
+                        if cid in existing_cids or pid in existing_pids:
+                            break
+                        parent = self.retriever.sections.get(pid) if getattr(self.retriever, "sections", None) else None
+                        if parent and len(parent.get("text", "")) <= 4200:
+                            existing_pids.add(pid)
+                            extra_passages.append(
+                                {
+                                    "chunk_id": cid,
+                                    "parent_id": pid,
+                                    "is_full_parent": True,
+                                    "breadcrumb": parent.get("breadcrumb", chk.get("breadcrumb", "")),
+                                    "book_pages": parent.get("book_pages") or parent.get("pdf_pages") or [],
+                                    "pdf_pages": chk.get("pdf_pages", []),
+                                    "score": round(float(sc), 4),
+                                    "text": parent["text"],
+                                }
+                            )
+                        else:
+                            existing_cids.add(cid)
+                            extra_passages.append(
+                                {
+                                    "chunk_id": cid,
+                                    "parent_id": pid,
+                                    "is_full_parent": False,
+                                    "breadcrumb": chk.get("breadcrumb", ""),
+                                    "book_pages": chk.get("book_pages") or chk.get("pdf_pages") or [],
+                                    "pdf_pages": chk.get("pdf_pages", []),
+                                    "score": round(float(sc), 4),
+                                    "text": chk["text"],
+                                }
+                            )
+                        break
+                if extra_passages:
+                    opt_ctx = RetrievedContext(
+                        passages=list(opt_ctx.passages[:2]) + extra_passages + list(opt_ctx.passages[2:]),
+                        matched_specs=opt_ctx.matched_specs,
+                        matched_formulas=opt_ctx.matched_formulas,
+                        formatted_context=opt_ctx.formatted_context,
+                    )
+
             merged_ctx_str = _merge_option_context(opt_ctx)
+            contrast_block = (
+                f"\n(Danh sách các phương án khác chỉ để nhận diện bẫy mâu thuẫn trực tiếp — bạn CHỈ chấm Đúng/Sai cho riêng phương án {opt_key}):\n{all_opts_ref}"
+                if show_contrast_ref
+                else ""
+            )
             user_p = (
                 f"=== TÀI LIỆU GIÁO TRÌNH TRUY XUẤT (TỔNG QUAN + CHI TIẾT PHƯƠNG ÁN {opt_key}) ===\n{merged_ctx_str}\n\n"
-                f"=== CÂU HỎI CHỌN NHIỀU ĐÁP ÁN ===\n{pq.question}\n\n"
+                f"=== CÂU HỎI CHỌN NHIỀU ĐÁP ÁN ===\n{pq.question}{contrast_block}\n\n"
                 f"=== PHƯƠNG ÁN DUY NHẤT CẦN KIỂM TRA ===\n{opt_key}. {opt_txt}"
             )
             gens = await self.llm.generate_batch(
@@ -613,14 +948,32 @@ class AdaptiveRAGSolver:
         pq = parse_question(raw_text=raw_text, question=question, options=options, question_type=question_type)
 
         # True Multimodal Visual-RAG: attach the original screenshot directly to Qwen3.5-4B solver
-        # STRICTLY when OCR emitted an embedded [HÌNH...] tag (never false-trigger on pure-text questions!)
+        # when OCR emitted an embedded [HÌNH...] tag OR when a calculation contains a long binary bit string
+        # (so VLM double-checks consecutive '11111' bits directly on the screenshot for Bit-Stuffing/CRC!).
         probe_text = f"{raw_text or ''} {question or ''}"
-        use_visual = bool(image_base64 and _VISUAL_CUE_RE.search(probe_text))
+        has_diagram = bool(image_base64 and _VISUAL_CUE_RE.search(probe_text))
+        has_long_bits = bool(
+            image_base64 and pq.needs_calculation and re.search(r"\b[01]*(?:1{4,}|0{4,})[01]*\b", pq.question)
+        )
+        # If deterministic 0B symbolic precheck already uniquely verified bit-stuffing/CRC/octal without a diagram,
+        # skip redundant 70s VLM image attachment on codegen!
+        if has_long_bits and not has_diagram:
+            _, _, _, pre_skip = _auto_symbolic_precheck(pq)
+            if pre_skip:
+                has_long_bits = False
+        use_visual = has_diagram or has_long_bits
         image_url = normalize_image_data_url(image_base64, mime_type) if use_visual and image_base64 else None
 
-        # For visual diagram/chart questions, don't force Python math unless explicit compute cues appear
-        run_calc = pq.needs_calculation
-        if use_visual and run_calc:
+        # Never hijack multi_choice away from decomposed per-option verification!
+        # For true_false, only invoke Python Math Sandbox on explicit calculation formulas (not static spec numbers).
+        run_calc = pq.needs_calculation and (pq.question_type != "multi_choice")
+        if run_calc and pq.question_type == "true_false":
+            explicit_tf_math = bool(
+                re.search(r"tính\b|bằng\s+bao|tỷ\s*số|tỉ\s*số|nhồi\s*bit|bit\s*stuff|crc|lrc|nyquist|shannon|hamming|l\s*[·*]\s*v|t_s|t_b", pq.question, re.IGNORECASE)
+            )
+            if not explicit_tf_math:
+                run_calc = False
+        if has_diagram and run_calc:
             explicit_compute = bool(
                 re.search(r"tỷ\s*số|nhồi\s*bit|bit\s*stuff|crc|tính\s+|công\s*thức|chu\s*kỳ\s*bit", pq.question, re.IGNORECASE)
             )

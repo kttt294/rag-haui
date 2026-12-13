@@ -77,6 +77,16 @@ def test_python_math_sandbox_bit_stuff_and_crc():
     assert res.stdout.strip() == "111110011111010 2 111 110101111"
 
 
+def test_python_math_sandbox_kills_infinite_loop_fast():
+    import time
+    t0 = time.perf_counter()
+    res = run_python_math("while True:\n    pass", timeout_sec=0.8)
+    elapsed = time.perf_counter() - t0
+    assert res.ok is False
+    assert "Timeout" in (res.error or "")
+    assert elapsed < 2.5, f"Infinite loop took {elapsed:.2f}s instead of hard-killing!"
+
+
 def test_technical_bm25_preserves_codes():
     toks = tokenize_technical("Chuẩn PROFIBUS-DP dùng RS-485-IS và 10BASE-T theo IEC 61158-2")
     assert "profibus-dp" in toks
@@ -128,7 +138,7 @@ def test_multi_choice_per_option_voting():
     mock_llm = AsyncMock()
     # Decomposed multi_choice verifies A, B, C, D independently
     def _fake_batch(system_prompt, user_prompt, **kwargs):
-        is_d = "D. ATM" in user_prompt
+        is_d = "=== PHƯƠNG ÁN DUY NHẤT CẦN KIỂM TRA ===\nD. ATM" in user_prompt
         verdict = "false" if is_d else "true"
         return [
             LLMGeneration(
@@ -222,6 +232,102 @@ def test_retriever_preserves_multiple_chunks_for_long_parent_section():
     assert len(long_passages) == 2
     assert {p["chunk_id"] for p in long_passages} == {"c_long_1", "c_long_2"}
     assert all(p["is_full_parent"] is False for p in long_passages)
+
+
+def test_markdown_table_annotator_and_extended_calc_detection():
+    from ai4i_rag.retriever import _annotate_markdown_tables
+
+    tbl = (
+        "| STT | Dịch vụ | PLC yêu cầu | PLC đáp ứng | Khối chức năng |\n"
+        "|---|---|---|---|---|\n"
+        "| 5 | Báo động | X | 0 | X |\n"
+    )
+    ann = _annotate_markdown_tables(tbl)
+    assert "PLC yêu cầu=X" in ann
+    assert "PLC đáp ứng=0" in ann
+    assert "Khối chức năng=X" in ann
+
+    # Subscripted vars (n1 = 1,5), octal {253}, 2D parity (4 hàng × 8 cột), and OCR typo (tài đơn vị)
+    for q in [
+        "Đa thức phát G dạng bát phân là {253}. Dạng nhị phân là gì?",
+        "Kiểm lỗi bit chẵn lẻ 2 chiều cho ma trận 4 hàng × 8 cột bit có bao nhiêu bit?",
+        "RS-485 hỗ trợ 32 tài đơn vị, mỗi thiết bị 1/8 UL thì được bao nhiêu trạm?",
+        "Sợi cáp quang có chiết suất n1 = 1,5 và n2 = 1,48. Tính sin(φ) = √(n1² - n2²)?",
+    ]:
+        pq = parse_question(question=q, options={"A": "1", "B": "2"})
+        assert pq.needs_calculation is True, f"Missed calc detection on: {q}"
+
+
+def test_symbolic_precheck_and_matched_option_body_guard():
+    import re
+    from ai4i_rag.solver import _auto_symbolic_precheck, _parse_single_generation
+
+    # 1. CRC deterministic precheck (binary & polynomial)
+    pq_crc = parse_question(
+        "Câu 1. (Chọn 1 đáp án) Tính mã kiểm lỗi CRC với dãy bit nguồn I = 100101 và đa thức phát G = x^3 + x + 1 (nhị phân 1011). Phần dư R và D là gì?\n"
+        "A. R = 010 và D = 100101010\nB. R = 111 và D = 100101111\nC. R = 110 và D = 100101110\nD. R = 011 và D = 100101011"
+    )
+    reps, _, _, skip = _auto_symbolic_precheck(pq_crc)
+    assert skip is True
+    assert any("R = 110" in r and "100101110" in r for r in reps)
+
+    # 2. Bit-stuffing mathematical invariant recovers valid option even with 1-bit OCR typo in input!
+    pq_bs = parse_question(
+        "Câu 2. (Chọn 1 đáp án) Thực hiện nhồi bit (Bit Stuffing, cứ sau đúng 5 bit '1' liên tiếp thì chèn 1 bit '0') cho chuỗi gốc '10111101011111'.\n"
+        "A. Nhồi 3 bit '0', chuỗi sau nhồi là 1011111001111100\n"
+        "B. Nhồi 2 bit '0', chuỗi sau nhồi là 101111100111110\n"
+        "C. Nhồi 1 bit '0', chuỗi sau nhồi là 1011111011111\n"
+        "D. Nhồi 2 bit '1', chuỗi sau nhồi là 101111110111110"
+    )
+    reps_bs, _, _, skip_bs = _auto_symbolic_precheck(pq_bs)
+    assert skip_bs is True
+    assert reps_bs and "DUY NHẤT Phương án B" in reps_bs[0]
+
+    # 3. UART parity precheck + deterministic OCR diacritic sanitizer ("1 parity là P" -> "1 parity lẻ P")
+    pq_uart = parse_question(
+        "Câu 3. (Chọn 1 đáp án) Giao diện UART truyền khung 11 bit (1 Start, 8 dữ liệu, 1 parity là P, 1 Stop). "
+        "Giá trị bit parity là P cho byte dữ liệu 11001010 là gì?\n"
+        "A. 91,67 ms và P = 1\nB. 91,67 ms và P = 0"
+    )
+    assert "1 parity lẻ P" in pq_uart.question
+    assert "bit parity lẻ P cho byte" in pq_uart.question
+    # Ensure valid Vietnamese grammar is NEVER altered!
+    pq_grammar = parse_question("Câu 3b. (Chọn 1 đáp án) Giá trị bit parity là gì khi có 1 bit parity là 0?\nA. 0\nB. 1")
+    assert "bit parity là gì" in pq_grammar.question and "parity là 0" in pq_grammar.question
+    reps_u, _, _, _ = _auto_symbolic_precheck(pq_uart)
+    assert reps_u and "Parity LẺ (Odd): P = 1" in reps_u[0]
+
+    # 3b. Deterministic Octal -> Binary & Polynomial conversion (0B)
+    pq_oct = parse_question(
+        "Câu 3c. (Chọn 1 đáp án) Đa thức phát G dạng bát phân (octal) là {253}. Dạng nhị phân và đa thức là gì?\n"
+        "A. {10101101}\nC. {10101011} tương ứng x^7 + x^5 + x^3 + x + 1"
+    )
+    reps_oct, _, _, skip_oct = _auto_symbolic_precheck(pq_oct)
+    assert skip_oct is True
+    assert reps_oct and "{10101011}" in reps_oct[0] and "x^7 + x^5 + x^3 + x + 1" in reps_oct[0]
+
+    # 4. Narrowed has_long_bits regex skips normal 8-bit UART byte, catches dense bit-stuffing runs
+    pat = re.compile(r"\b[01]*(?:1{4,}|0{4,})[01]*\b")
+    assert pat.search("byte 10101010 và 11001010") is None
+    assert pat.search("chuỗi gốc 1011111011111") is not None
+
+    # 5. matched_option_text body text overrides accidental letter slip ("B. 128 bit..." -> ["A"])
+    pq_can = parse_question(
+        "Câu 4. (Chọn 1 đáp án) CAN 2.0B d = 8 byte?\n"
+        "A. 128 bit và thời gian truyền = 512 μs\n"
+        "B. 131 bit và thời gian truyền = 524 μs\n"
+        "C. 144 bit và thời gian truyền = 576 μs\n"
+        "D. 120 bit và thời gian truyền = 480 μs"
+    )
+    ans_fix, _, _, _ = _parse_single_generation(
+        LLMGeneration(
+            content='```json\n{"explanation":"128 bit, 512 μs","matched_option_text":"B. 128 bit và thời gian truyền = 512 μs","answers":["B"]}\n```',
+            thinking="",
+            raw_content="",
+        ),
+        pq_can,
+    )
+    assert ans_fix == ["A"]
 
 
 def test_fastapi_server_routes(monkeypatch):

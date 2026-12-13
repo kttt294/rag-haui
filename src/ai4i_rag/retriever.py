@@ -12,6 +12,7 @@ Combines:
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,6 +21,50 @@ import numpy as np
 from .bm25 import TechnicalBM25, tokenize_technical
 from .config import Settings
 from .parser import ParsedQuestion
+
+_MD_TABLE_SEP_RE = re.compile(r"^\|\s*[-:]+(?:\s*\|\s*[-:]+)+\s*\|?\s*$")
+
+
+def _annotate_markdown_tables(text: str) -> str:
+    """Bind column headers directly onto every cell of multi-column Markdown pipe tables (0B, <0.1ms).
+
+    Prevents small 4B LLMs from column-shifting on dense tables like Bảng 4.8 (Modbus) or Bảng 5.1 (IEC 61131-5):
+      '| 5 | Báo động | X | 0 | X |'
+      -> '| STT=5 | Các dịch vụ giao tiếp cho PLC=Báo động | PLC yêu cầu=X | PLC đáp ứng=0 | Khối chức năng có sẵn=X |'
+    """
+    if "|" not in text:
+        return text
+    lines = text.splitlines()
+    out: list[str] = []
+    i = 0
+    n = len(lines)
+    while i < n:
+        line = lines[i]
+        if (
+            i + 1 < n
+            and line.lstrip().startswith("|")
+            and _MD_TABLE_SEP_RE.match(lines[i + 1].strip())
+        ):
+            headers = [c.strip() for c in line.strip().strip("|").split("|")]
+            out.append(line)
+            out.append(lines[i + 1])
+            i += 2
+            while i < n and lines[i].lstrip().startswith("|"):
+                raw_row = lines[i]
+                cells = [c.strip() for c in raw_row.strip().strip("|").split("|")]
+                if len(headers) >= 3 and len(cells) == len(headers):
+                    labeled = [
+                        f"{headers[k]}={cells[k]}" if headers[k] else cells[k]
+                        for k in range(len(headers))
+                    ]
+                    out.append("| " + " | ".join(labeled) + " |")
+                else:
+                    out.append(raw_row)
+                i += 1
+        else:
+            out.append(line)
+            i += 1
+    return "\n".join(out)
 
 
 @dataclass
@@ -408,6 +453,7 @@ class HybridRetriever:
                 pages = chk.get("book_pages") or chk.get("pdf_pages") or []
                 breadcrumb = chk.get("breadcrumb", "")
 
+            body = _annotate_markdown_tables(body)
             if total_chars + len(body) > max_chars and selected_passages:
                 break
             total_chars += len(body)

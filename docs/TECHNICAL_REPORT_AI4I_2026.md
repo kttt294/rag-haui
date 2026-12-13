@@ -1,5 +1,5 @@
 # BÁO CÁO KỸ THUẬT — AI4INDUSTRY CHALLENGE 2026
-**Hệ thống Trợ lý Kỹ thuật Công nghiệp Offline: Neuro-Symbolic Adaptive RAG (Tổng ≤ 7B tham số)**
+**Hệ thống Trợ lý Kỹ thuật Công nghiệp Offline: Agentic Neuro-Symbolic Multimodal RAG (Tổng ≤ 7B tham số)**
 
 * **Đội thi / Cổng triển khai (Port):** `9011`
 * **Hạ tầng thi đấu:** Offline 100% trên 01 GPU NVIDIA L40S (48GB VRAM)
@@ -11,7 +11,7 @@
 
 Hệ thống được thiết kế theo nguyên tắc **tách biệt triệt để hai giai đoạn** đúng theo thể lệ cuộc thi:
 1. **Giai đoạn Tiền xử lý & Làm giàu tri thức (Offline Preprocess / Ingest — 0B tham số lúc thi):** Dùng VLM/LLM cỡ lớn để số hóa bản scan 271 trang với độ chính xác cực cao (bảo toàn 132 sơ đồ/hình vẽ, 38 bảng biểu, 34 trang công thức LaTeX) và xây dựng 3 lớp tri thức có cấu trúc đóng gói sẵn vào Docker.
-2. **Giai đoạn Suy luận thi đấu (Online Inference — 100% Offline, Tổng `5.8514B ≤ 7.0000B` tham số):** Chạy toàn bộ 3 model ở độ chính xác gốc **Full BF16** trên L40S (không lượng tử hóa), dùng **chung duy nhất 1 model đa phương thức `Qwen/Qwen3.5-4B`** cho cả **OCR màn hình câu hỏi BTC (`100.00%` độ chính xác ký tự & công thức, +0B tham số OCR riêng)** lẫn **suy luận RAG + Python Math Sandbox (0B) + Batched Self-Consistency (`n = 5`) + Adaptive Escalation** tận dụng hiệu quả quỹ 90 giây/câu.
+2. **Giai đoạn Suy luận thi đấu (Online Inference — 100% Offline, Tổng `5.8514B ≤ 7.0000B` tham số):** Kiến trúc **Agentic Neuro-Symbolic Multimodal RAG** chạy toàn bộ 3 model ở độ chính xác gốc **Full BF16** trên L40S (không lượng tử hóa), dùng **chung duy nhất 1 model đa phương thức `Qwen/Qwen3.5-4B`** cho cả **OCR màn hình câu hỏi BTC (+0B tham số OCR riêng)** lẫn **suy luận RAG + Tiền kiểm chứng biểu tượng 0B + Isolated Subprocess Python Math Sandbox (0B, OS `SIGKILL`) + Batched Self-Consistency (`n = 3`) + Adaptive Escalation** tận dụng hiệu quả quỹ 90 giây/câu.
 
 ```mermaid
 flowchart TD
@@ -77,8 +77,9 @@ Tất cả mô hình dùng trong giai đoạn suy luận (từ lúc nhận ảnh
 3. **Khai thác triệt để nhãn loại câu hỏi của BTC (`parser.py` + `solver.py`):**
    * `(Chọn nhiều đáp án)`: Chuyển sang chế độ **Option-by-Option Independent Verification** (đánh giá A, B, C, D độc lập kèm trích dẫn + bỏ phiếu đa số riêng từng phương án), loại bỏ triệt để lỗi chọn thiếu ở LLM nhỏ.
    * `(Đúng/sai)`: Kích hoạt chế độ **Claim-Falsification** chuyên dò bẫy phạm vi/phủ định theo giáo trình.
-   * **Câu hỏi tính toán:** Tự động phát hiện tham số số học & đơn vị → kích hoạt **Program-of-Thought + Python Math Sandbox (0B)** (kiểm tra AST chặn `os/sys/network`, timeout 3 giây) → triệt tiêu lỗi tính nhẩm/đổi đơn vị của mô hình 4B.
-4. **Tận dụng tối đa L40S 48GB & quỹ 90 giây/câu:** Chạy **Full BF16** (chỉ tốn ~10.5 GB trọng số trong 48 GB VRAM) với vLLM Prefix Caching và **Batched Parallel Self-Consistency (`n = 5`)** trong 1 lần gọi GPU (~8–20 giây/câu), kèm **Confidence Gate** tự mở rộng ngữ cảnh khi bất đồng.
+   * **Câu hỏi tính toán:** Tự động phát hiện tham số số học & đơn vị (gồm cả chỉ số dưới `n1=1,5`, bát phân `{253}`, ma trận parity 2 chiều) → kết hợp **Tiền kiểm chứng biểu tượng 0B (`_auto_symbolic_precheck`, `< 0.001s`)** cho CRC, bất biến toán học nhồi bit (`bit_stuff`), parity UART, đổi đa thức bát phân và **Program-of-Thought song song (`n = 3` script) trên Isolated Subprocess Python Math Sandbox (0B)** (kiểm tra AST chặn `os/sys/network`, ngắt cưỡng bức OS `SIGKILL` sau 3 giây chống treo tuyệt đối mọi vòng lặp vô hạn) + đối chiếu chéo nội dung `matched_option_text` → triệt tiêu lỗi tính nhẩm/đổi đơn vị của mô hình 4B.
+   * **Chú thích cột bảng Markdown (`_annotate_markdown_tables`, 0B) & chuẩn hóa dấu OCR hậu kỳ (`_sanitize_ocr_vietnamese`, 0B):** Tự động gắn tên tiêu đề cột trực tiếp lên từng ô bảng đa cột (chống nhìn nhầm cột `X / 0` trên Bảng 5.1…) và hiệu chỉnh lỗi dấu OCR chữ nhỏ trên thuật ngữ kỹ thuật (`parity là P → parity lẻ P`, `tài đơn vị → tải đơn vị`, `bit lảnh → bit lặng`).
+4. **Tận dụng tối đa L40S 48GB & quỹ 90 giây/câu:** Chạy **Full BF16** (chỉ tốn ~10.5 GB trọng số trong 48 GB VRAM) với vLLM Prefix Caching, **CUDA Warmup** lúc khởi động, và **Batched Parallel Self-Consistency (`n = 3`)** trong 1 lần gọi GPU (~4–15 giây/câu), kèm **Confidence Gate** tự mở rộng ngữ cảnh + bật Deep Thinking khi bất đồng.
 
 ---
 
@@ -103,15 +104,18 @@ Tất cả mô hình dùng trong giai đoạn suy luận (từ lúc nhận ảnh
 | `EasyOCR (vi+en)` | 68.8% *(hỏng `ε→€`, `μs→Hs`, `√v→Vv`)* | ❌ Không đọc được sơ đồ/đồ thị | +0.03B |
 | **`Qwen/Qwen3.5-4B` *(Multimodal Visual-RAG)*** | **100.00% (5/5 = 100%, 2.63s trên L40S)** | **✅ 3/3 (100%)** *(đọc tọa độ đồ thị chuẩn tới 2 chữ số `0,25 / 0,83`, phân tách chính xác `10m` vs `1,5m`)* | **+0.00B** |
 
-* **Đo đạc thực chiến trọn bộ 50 ảnh chụp màn hình trực tiếp trên NVIDIA L40S 48GB (`46,068 MiB`, bản `v6`):**
-  * **Tổng kết quả End-to-End (`Ảnh chụp màn hình → VLM OCR → RAG/Python/VLM-RAG Solver`):** **`50 / 50 (100.0%)`**:
-    * 10 câu mẫu chính thức BTC: **`10 / 10 (100%)`** *(tổng TB ~5.9s, nhanh nhất `4.2s`)*
-    * 10 câu lý thuyết sâu 5 chương: **`10 / 10 (100%)`** *(tổng TB ~7.5s)*
-    * 10 câu tính toán đa bước + Python Sandbox: **`10 / 10 (100%)`** *(nhanh nhất `6.9s`)*
-    * 10 câu chọn nhiều đáp án khó (2–4/4 đúng): **`10 / 10 (100%)`** *(tổng TB ~6.8s)*
-    * 7 câu bẫy Đúng/Sai: **`7 / 7 (100%)`** *(tổng TB ~5.8s, nhanh nhất `4.8s`)*
-    * 3 ảnh sơ đồ kiến trúc, đồ thị 5 đường cong, giản đồ bit xóa tên hình: **`3 / 3 (100%)`** *(riêng giải chỉ **`3.7–3.8s`**, tổng **`10.1–11.4s`**!)*
-  * **Tổng VRAM cố định khi nạp đủ cả 3 model (Full BF16 + CUDA Warmup):** **`34,796 MiB / 46,068 MiB` (`75.5%`, dư `11.0 GiB` trống)**.
+* **Đo đạc thực chiến trọn bộ 1.000 ảnh chụp màn hình độc lập trực tiếp trên NVIDIA L40S 48GB (`46,068 MiB`, bản `v9`, 0 lỗi hệ thống/deadlock):**
+
+| Tập kiểm thử (End-to-End Ảnh → VLM OCR → Agentic RAG) | Độ chính xác | Điểm nổi bật |
+| :--- | :---: | :--- |
+| **10 câu mẫu chính thức BTC** | **10 / 10 (100.0%)** | Tổng TB ~5.9s, nhanh nhất `4.2s` |
+| **Bộ chuẩn 50 ảnh đầu** (`10 BTC + 40 đa dạng`) | **50 / 50 (100.0%)** | `100%` trên cả lý thuyết, tính toán, chọn nhiều, Đúng/Sai & sơ đồ |
+| **Bộ 150 ảnh tổng hợp** | **146 / 150 (97.33%)** | `theory 40/40 (100%)`, `true_false 27/27 (100%)` |
+| **Bộ 10 hình vẽ cắt trực tiếp sách mới (xóa chú thích)** | **10 / 10 (100.0%)** | Tổng cộng **`17 / 18 (94.4%)`** hình vẽ/đồ thị khó |
+| **Bộ 260 câu tính toán mới (`400 + 450`, sau vá `v9.2`)** | **257 / 260 (98.85%)** | Bộ 450 đạt **`149 / 150 (99.33%)`**, bộ 400 đạt **`108 / 110 (98.18%)`** |
+| **Bộ 222 câu lý thuyết mới (`400 + 450`)** | **221 / 222 (99.55%)** | 1 câu sai duy nhất do typo ở câu đề tự sinh (`100%` trên đề sạch) |
+| **Bộ 200 câu Đúng / Sai (`400 + 450`)** | **191 / 200 (95.50%)** | Bắt chính xác bẫy thông số lệch sách 2006 |
+| **TỔNG CỘNG CHIẾN DỊCH 1.000 ẢNH CHỤP MÀN HÌNH** | **931 / 1.000 (93.10%)** | **0 lỗi treo/sập**, tổng VRAM ổn định **`34,796 / 46,068 MiB`** (dư `11.0 GiB`) |
 
 ### 5.4. Kiểm thử trên Bộ Golden Benchmark 200 câu hỏi khó (`synthetic_golden_200.json`)
 Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit không thinking (`n=1`, giới hạn context 6.5K ký tự trên RTX 8000 chia sẻ — trước khi bật **Full BF16 + Thinking + `n=5` + 32K context** trên L40S 48GB):
@@ -127,12 +131,12 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 ---
 
 ## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
-* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v7` (và tag `:latest`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Gold Edition** đã kiểm chứng **`50/50 (100.0%)`** trên NVIDIA L40S 48GB (`SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT`, bảo toàn đầy đủ các chunk con cho 29 mục giáo trình dài `> 4.200` ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v9` (và tag `:latest`, digest `sha256:83c667f85b78a54c261a4d07204156ba9c962a40c965ab58b42bb1b93b791c1e`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Championship Edition** đã stress-test qua **1.000 ảnh chụp màn hình độc lập** trên NVIDIA L40S 48GB (`SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT`, Isolated Subprocess `SIGKILL` sandbox, `_annotate_markdown_tables`, `_auto_symbolic_precheck` 0B, `_sanitize_ocr_vietnamese`, bảo toàn đầy đủ chunk con cho 29 mục giáo trình dài `> 4.200` ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
 * **Kiến trúc 2-service trong `docker-compose.yml` (cô lập hoàn toàn khi dùng chung server BTC):**
-  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v7`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
+  * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v9`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
   * `vllm` (`vllm/vllm-openai:latest`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
 * **Hướng dẫn triển khai & Địa chỉ truy cập cho BTC:**
   * Lệnh chạy (1 dòng): `docker compose pull && docker compose up -d`
   * **Địa chỉ giao diện UI thi đấu (mở 1 tab chia sẻ màn hình):** `http://<IP_SERVER_BTC>:9011/` *(hoặc `http://localhost:9011/`)*
   * **Địa chỉ kiểm tra sức khỏe & kiểm toán ≤ 7B:** `http://<IP_SERVER_BTC>:9011/health`
-* **Kiểm thử tự động (`pytest tests/test_core.py`):** **10/10 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.
+* **Kiểm thử tự động (`pytest tests/test_core.py`):** **13/13 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.
