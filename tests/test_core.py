@@ -94,16 +94,36 @@ def test_technical_bm25_preserves_codes():
     assert hits[0][0] == "c2"
 
 
+def test_parser_vietnamese_label_variants():
+    cases = [
+        ("Câu hỏi 2: (Chọn nhiều đáp án đúng) Giao thức nào thuộc lớp ứng dụng?\nA: FTP\nB: SMTP\nC: ARP\nD: DNS", "multi_choice"),
+        ("Bài 3. (Chọn các đáp án đúng) Bus trường nào phổ biến?\nA. PROFIBUS\nB. CAN\nC. ATM", "multi_choice"),
+        ("Câu 4. (Chọn 1 đáp án đúng) OSI có mấy lớp?\nA. 7\nB. 5", "single_choice"),
+        ("Câu 5. (Câu hỏi Đúng/sai) RS-485 truyền tín hiệu chênh lệch điện áp.\nA. Đúng   B. Sai", "true_false"),
+    ]
+    for raw, expected in cases:
+        pq = parse_question(raw_text=raw)
+        assert pq.question_type == expected, f"Failed on {raw!r}: got {pq.question_type}"
+        assert pq.question_type_explicit is True
+        assert len(pq.options) >= 2
+
+
 def test_multi_choice_per_option_voting():
     import asyncio
 
     cfg = Settings(self_consistency_n=3, enable_escalation=False)
     retriever = HybridRetriever(cfg)
     retriever.loaded = True
-    retriever.retrieve = lambda pq, escalated=False: RetrievedContext(
-        passages=[{"breadcrumb": "Chương 1", "book_pages": [12], "pdf_pages": [27], "score": 0.99, "text": "Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP."}],
-        formatted_context="Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP.",
-    )
+    retrieve_calls = []
+
+    def _fake_retrieve(pq, escalated=False, **kwargs):
+        retrieve_calls.append((pq.question, kwargs.get("max_candidates")))
+        return RetrievedContext(
+            passages=[{"breadcrumb": "Chương 1", "book_pages": [12], "pdf_pages": [27], "score": 0.99, "text": "Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP."}],
+            formatted_context="Bus trường: PROFIBUS, INTERBUS, CAN, Foundation Fieldbus, DeviceNet, AS-i, Modbus, ControlNet, WorldFIP.",
+        )
+
+    retriever.retrieve = _fake_retrieve
 
     mock_llm = AsyncMock()
     # Decomposed multi_choice verifies A, B, C, D independently
@@ -127,6 +147,9 @@ def test_multi_choice_per_option_voting():
     assert res.answers == ["A", "B", "C"]
     assert res.question_type == "multi_choice"
     assert res.confidence == 1.0
+    # Verify redundant initial retrieve(pq) was skipped: strictly 4 per-option calls with max_candidates=10!
+    assert len(retrieve_calls) == 4
+    assert all(mc == 10 for _, mc in retrieve_calls)
 
 
 def test_fastapi_server_routes(monkeypatch):

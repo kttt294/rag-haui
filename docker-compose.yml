@@ -1,6 +1,6 @@
 services:
   ai4i-rag:
-    image: kttt294/ai4i-rag-team-9011:v4
+    image: kttt294/ai4i-rag-team-9011:v5
     container_name: ai4i-rag-team-9011
     platform: linux/amd64
     ports:

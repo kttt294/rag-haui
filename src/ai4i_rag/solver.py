@@ -526,15 +526,6 @@ class AdaptiveRAGSolver:
         use_visual = bool(image_base64 and _VISUAL_CUE_RE.search(probe_text))
         image_url = normalize_image_data_url(image_base64, mime_type) if use_visual and image_base64 else None
 
-        # Pass 1: Precision Option-Aware Hybrid Retrieval
-        ctx = self.retriever.retrieve(pq, escalated=False)
-        n_runs = self.cfg.self_consistency_n
-        rem = max(10.0, self.cfg.max_time_budget_sec - (time.perf_counter() - t0))
-
-        py_code: str | None = None
-        py_out: str | None = None
-        escalated = False
-
         # For visual diagram/chart questions, don't force Python math unless explicit compute cues appear
         run_calc = pq.needs_calculation
         if use_visual and run_calc:
@@ -544,12 +535,23 @@ class AdaptiveRAGSolver:
             if not explicit_compute:
                 run_calc = False
 
+        # Pass 1: Precision Option-Aware Hybrid Retrieval
+        # Skip redundant initial retrieve for decomposed multi_choice (saves 20 GPU reranker calls!)
+        is_decomposed_multi = (not run_calc) and pq.question_type == "multi_choice" and len(pq.options) >= 2
+        ctx = RetrievedContext() if is_decomposed_multi else self.retriever.retrieve(pq, escalated=False)
+        n_runs = self.cfg.self_consistency_n
+        rem = max(10.0, self.cfg.max_time_budget_sec - (time.perf_counter() - t0))
+
+        py_code: str | None = None
+        py_out: str | None = None
+        escalated = False
+
         if run_calc:
             runs, py_code, py_out = await self._run_calculation_branch(
                 pq, ctx, n_runs=n_runs, remaining_sec=rem, enable_thinking=False, image_url=image_url
             )
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
-        elif pq.question_type == "multi_choice" and len(pq.options) >= 2:
+        elif is_decomposed_multi:
             # Decomposed parallel per-option True/False verification (eliminates crowding & under-selection!)
             answers, conf, consensus_str, expl, insuff, ctx = await self._solve_multi_choice_decomposed(
                 pq,

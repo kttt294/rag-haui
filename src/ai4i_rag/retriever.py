@@ -243,6 +243,20 @@ class HybridRetriever:
 
         self.loaded = True
 
+        # Pre-warm CUDA kernels for Embedding + Reranker at startup so Question #1 has zero JIT latency!
+        if load_neural:
+            try:
+                import torch
+
+                if torch.cuda.is_available():
+                    if self.encoder is not None:
+                        self.encoder.encode_queries(["warmup"])
+                    if self.reranker is not None:
+                        self.reranker.score("warmup", ["warmup"])
+                    print("[INFO] CUDA warmup complete for Embedding + Reranker.")
+            except Exception as exc:
+                print(f"[WARN] CUDA warmup skipped: {exc}")
+
     def _build_option_aware_queries(self, pq: ParsedQuestion) -> list[tuple[str, float]]:
         """Build weighted query list: full question + stem + each option (critical for multi-choice)."""
         queries: list[tuple[str, float]] = [(pq.question, 1.5)]

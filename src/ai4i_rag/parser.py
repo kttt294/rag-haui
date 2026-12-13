@@ -28,18 +28,24 @@ class ParsedQuestion:
     entities: list[str] = field(default_factory=list)
 
 
-_Q_PREFIX_RE = re.compile(r"^\s*(?:Câu\s*\d+\s*[.:]\s*)?", re.IGNORECASE)
+_Q_PREFIX_RE = re.compile(r"^\s*(?:Câu(?:\s+hỏi)?|Bài)\s*\d+\s*[.:)\-]\s*", re.IGNORECASE)
 _TYPE_TAG_RE = re.compile(
-    r"[\(\[]\s*(Chọn\s+nhiều\s+đáp\s+án|Nhiều\s+đáp\s+án|Chọn\s+(?:1|một)\s+đáp\s+án|"
-    r"Một\s+đáp\s+án|Đúng\s*/\s*sai|Đúng\s*-\s*sai|True\s*/\s*False)\s*[\)\]]",
+    r"[\(\[]\s*("
+    r"Chọn\s+(?:nhiều|các|tất\s+cả(?:\s+các)?)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"Nhiều\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Trắc\s+nghiệm\s+)?Chọn\s+(?:1|một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:1|Một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Câu\s+hỏi\s+)?Đúng\s*[/\-]\s*sai|"
+    r"True\s*[/\-]\s*False"
+    r")\s*[\)\]]",
     re.IGNORECASE,
 )
 
 # Matches options on separate lines OR same line separated by 2+ spaces / tabs (e.g. "A. Đúng    B. Sai")
 _INLINE_OPT_RE = re.compile(
-    r"(?:^|\s{2,}|\t)([A-Ea-e])[\.\)]\s*(.+?)(?=(?:\s{2,}|\t)[A-Ea-e][\.\)]|$)"
+    r"(?:^|\s{2,}|\t)([A-Ea-e])[\.\):]\s*(.+?)(?=(?:\s{2,}|\t)[A-Ea-e][\.\):]|$)"
 )
-_LINE_OPT_RE = re.compile(r"^\s*([A-Ea-e])[\.\)]\s*(.+?)\s*$")
+_LINE_OPT_RE = re.compile(r"^\s*([A-Ea-e])[\.\):]\s*(.+?)\s*$")
 
 # Calculation indicators (formulas, physics/network quantities, units, numerical asks)
 _CALC_KEYWORDS_RE = re.compile(
@@ -83,9 +89,9 @@ _ENTITY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 def _classify_type_tag(tag_text: str) -> QuestionType:
     low = tag_text.lower()
-    if "nhiều" in low:
+    if any(tok in low for tok in ("nhiều", "các", "tất cả", "multiple")):
         return "multi_choice"
-    if "đúng" in low or "true" in low or "sai" in low:
+    if "sai" in low or "true" in low or "false" in low:
         return "true_false"
     return "single_choice"
 

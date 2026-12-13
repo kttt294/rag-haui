@@ -100,8 +100,14 @@
       <textarea id="qInput" placeholder="Dán ảnh bằng Ctrl+V ở trên hoặc nhập/dán nguyên văn câu hỏi tại đây..."></textarea>
       <div class="row">
         <button id="solveBtn" onclick="solve()">Giải ngay (Ctrl+Enter)</button>
-        <label class="chk"><input type="checkbox" id="autoSolveChk" checked> Tự động giải ngay sau OCR</label>
-        <button class="secondary" onclick="clearAll()">Xóa</button>
+        <select id="qTypeSelect" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:8px 10px;font-size:13px;" title="Loại câu hỏi (mặc định tự nhận diện từ ngoặc của BTC)">
+          <option value="">Loại: Tự động</option>
+          <option value="single_choice">Chọn 1 đáp án</option>
+          <option value="multi_choice">Chọn nhiều đáp án</option>
+          <option value="true_false">Đúng / Sai</option>
+        </select>
+        <label class="chk"><input type="checkbox" id="autoSolveChk" checked> Tự động giải sau OCR</label>
+        <button class="secondary" onclick="clearAll()">Xóa (Esc)</button>
         <span class="timer" id="timer">0.0s / 90s</span>
       </div>
 
@@ -146,13 +152,16 @@ function stopTimer(overrideSec) {
 
 function clearAll() {
   document.getElementById('qInput').value = '';
+  document.getElementById('qTypeSelect').value = '';
   document.getElementById('imgPreview').style.display = 'none';
   lastImageDataUrl = null;
   lastImageMime = 'image/png';
   document.getElementById('ocrStatus').innerHTML = '📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)';
+  document.getElementById('resultArea').innerHTML = '<div class="muted">Chưa có kết quả. Nhấn <b>Ctrl+V</b> dán ảnh màn hình BTC hoặc nhập câu hỏi rồi bấm <b>Giải ngay</b>.</div>';
   document.getElementById('timer').textContent = '0.0s / 90s';
 }
 
+let healthPollHandle = null;
 async function loadHealth() {
   try {
     const r = await fetch('/health');
@@ -160,10 +169,16 @@ async function loadHealth() {
     const kb = d.knowledge_base || {};
     const pB = d.param_audit ? `${d.param_audit.total_inference_billions}B ≤ 7B` : '5.85B ≤ 7B';
     document.getElementById('healthBadges').innerHTML = `
-      <span class="badge ${d.vllm_ready ? 'ok' : 'warn'}">${d.vllm_ready ? 'vLLM Online' : 'vLLM Offline'}</span>
+      <span class="badge ${d.vllm_ready ? 'ok' : 'warn'}">${d.vllm_ready ? 'vLLM Online' : 'vLLM Starting...'}</span>
       <span class="badge ok">Port ${esc(d.port)} · ${esc(pB)}</span>
       <span class="badge">Chunks: ${kb.chunks || 0} · Công thức: ${kb.formula_bank || 0} · Bảng: ${kb.spec_tables || 0}</span>
     `;
+    if (d.vllm_ready && healthPollHandle) {
+      clearInterval(healthPollHandle);
+      healthPollHandle = null;
+    } else if (!d.vllm_ready && !healthPollHandle) {
+      healthPollHandle = setInterval(loadHealth, 5000);
+    }
   } catch (e) {
     document.getElementById('healthBadges').innerHTML = `<span class="badge warn">Health check error</span>`;
   }
@@ -227,6 +242,9 @@ async function runOCR(dataUrl, mimeType) {
   const statusEl = document.getElementById('ocrStatus');
   const autoSolve = document.getElementById('autoSolveChk').checked;
   const solveBtn = document.getElementById('solveBtn');
+  // Immediately clear previous question's answer so teammates never misread stale output!
+  document.getElementById('qTypeSelect').value = '';
+  document.getElementById('resultArea').innerHTML = '<div class="muted">⏳ Đang đọc ảnh câu hỏi mới bằng <b>Qwen3.5-4B Native VLM</b>...</div>';
   statusEl.innerHTML = '⏳ Đang OCR bằng <b>Qwen3.5-4B Native VLM</b>...';
   solveBtn.disabled = true;
   startTimer();
@@ -266,6 +284,8 @@ async function solve(keepTimer) {
 
   try {
     const askPayload = {raw_text: text};
+    const qTypeOverride = document.getElementById('qTypeSelect').value;
+    if (qTypeOverride) askPayload.question_type = qTypeOverride;
     if (lastImageDataUrl) {
       askPayload.image_base64 = lastImageDataUrl;
       askPayload.mime_type = lastImageMime;
@@ -354,6 +374,9 @@ dz.addEventListener('drop', (e) => {
 
 document.getElementById('qInput').addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') solve();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') clearAll();
 });
 
 loadHealth();
