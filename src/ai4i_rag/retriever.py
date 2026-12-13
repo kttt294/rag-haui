@@ -125,14 +125,14 @@ class LocalReranker:
                 for i in range(0, len(docs), batch_size):
                     batch_docs = docs[i : i + batch_size]
                     prompts = [
-                        f"{self.prefix}<Instruct>: {instr}\n<Query>: {query}\n<Document>: {d[:1800]}{self.suffix}"
+                        f"{self.prefix}<Instruct>: {instr}\n<Query>: {query}\n<Document>: {d[:1200]}{self.suffix}"
                         for d in batch_docs
                     ]
                     enc = self.tokenizer(
                         prompts,
                         padding=True,
                         truncation=True,
-                        max_length=1536,
+                        max_length=1024,
                         return_tensors="pt",
                     ).to(self.device)
                     # Compute lm_head ONLY on the last token -> saves >7GB VRAM vs full (B, L, V) logits!
@@ -297,13 +297,19 @@ class HybridRetriever:
 
         return [x[1] for x in matched_specs[:3]], [x[1] for x in matched_formulas[:3]]
 
-    def retrieve(self, pq: ParsedQuestion, escalated: bool = False) -> RetrievedContext:
+    def retrieve(
+        self,
+        pq: ParsedQuestion,
+        escalated: bool = False,
+        max_candidates: int | None = None,
+    ) -> RetrievedContext:
         if not self.loaded:
             self.load(load_neural=True)
 
         top_k = self.cfg.escalated_rerank_top_k if escalated else self.cfg.rerank_top_k
         bm25_k = self.cfg.bm25_top_k * (2 if escalated else 1)
         dense_k = self.cfg.dense_top_k * (2 if escalated else 1)
+        cand_limit = max_candidates if max_candidates is not None else (36 if escalated else 20)
 
         queries = self._build_option_aware_queries(pq)
         rrf_scores: dict[str, float] = {}
@@ -326,7 +332,7 @@ class HybridRetriever:
                     cid = self.chunk_ids[int(idx)]
                     rrf_scores[cid] = rrf_scores.get(cid, 0.0) + (weight * 1.15) / (k_rrf + rank)
 
-        candidate_ids = [cid for cid, _ in sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)[:40]]
+        candidate_ids = [cid for cid, _ in sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)[:cand_limit]]
 
         # 3. Cross-Encoder Reranking (Qwen3-Reranker-0.6B)
         if self.reranker is not None and candidate_ids:
@@ -365,7 +371,7 @@ class HybridRetriever:
         selected_passages: list[dict] = []
         seen_parents: set[str] = set()
         total_chars = 0
-        max_chars = int(self.cfg.max_context_chars * (1.6 if escalated else 1.0))
+        max_chars = int(self.cfg.max_context_chars * (1.8 if escalated else 1.0))
 
         for cid, score in reranked:
             chk = self.chunks[cid]

@@ -45,15 +45,15 @@ class Settings:
         default_factory=lambda: os.getenv("VLLM_API_KEY", "local-offline-key")
     )
 
-    # Retrieval hyperparameters
-    bm25_top_k: int = field(default_factory=lambda: int(os.getenv("BM25_TOP_K", "24")))
-    dense_top_k: int = field(default_factory=lambda: int(os.getenv("DENSE_TOP_K", "24")))
-    rerank_top_k: int = field(default_factory=lambda: int(os.getenv("RERANK_TOP_K", "10")))
+    # Retrieval hyperparameters (Arena Turbo: Pass 1 fast & sharp, Pass 2 wide escalation)
+    bm25_top_k: int = field(default_factory=lambda: int(os.getenv("BM25_TOP_K", "20")))
+    dense_top_k: int = field(default_factory=lambda: int(os.getenv("DENSE_TOP_K", "20")))
+    rerank_top_k: int = field(default_factory=lambda: int(os.getenv("RERANK_TOP_K", "6")))
     escalated_rerank_top_k: int = field(
-        default_factory=lambda: int(os.getenv("ESCALATED_RERANK_TOP_K", "18"))
+        default_factory=lambda: int(os.getenv("ESCALATED_RERANK_TOP_K", "16"))
     )
     max_context_chars: int = field(
-        default_factory=lambda: int(os.getenv("MAX_CONTEXT_CHARS", "32000"))
+        default_factory=lambda: int(os.getenv("MAX_CONTEXT_CHARS", "16000"))
     )
     use_dense_retrieval: bool = field(
         default_factory=lambda: os.getenv("USE_DENSE_RETRIEVAL", "true").lower() == "true"
@@ -62,15 +62,15 @@ class Settings:
         default_factory=lambda: os.getenv("USE_RERANKER", "true").lower() == "true"
     )
 
-    # Test-Time Compute & Time Budget (hard rule: 90s/question)
+    # Test-Time Compute & Time Budget (head-to-head buzzer speed + 90s hard limit)
     self_consistency_n: int = field(
-        default_factory=lambda: int(os.getenv("SELF_CONSISTENCY_N", "5"))
+        default_factory=lambda: int(os.getenv("SELF_CONSISTENCY_N", "3"))
     )
     enable_escalation: bool = field(
         default_factory=lambda: os.getenv("ENABLE_ESCALATION", "true").lower() == "true"
     )
     consensus_threshold: float = field(
-        default_factory=lambda: float(os.getenv("CONSENSUS_THRESHOLD", "0.6"))
+        default_factory=lambda: float(os.getenv("CONSENSUS_THRESHOLD", "0.65"))
     )
     max_time_budget_sec: float = field(
         default_factory=lambda: float(os.getenv("MAX_TIME_BUDGET_SEC", "75.0"))

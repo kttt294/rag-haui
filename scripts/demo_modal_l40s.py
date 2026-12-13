@@ -38,7 +38,7 @@ l40s_image = (
             "VLLM_BASE_URL": "http://127.0.0.1:8000/v1",
             "APP_HOST": "0.0.0.0",
             "APP_PORT": "9011",
-            "SELF_CONSISTENCY_N": "5",
+            "SELF_CONSISTENCY_N": "3",
             "ENABLE_ESCALATION": "true",
         }
     )

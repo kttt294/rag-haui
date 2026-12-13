@@ -297,36 +297,65 @@ class AdaptiveRAGSolver:
     ) -> tuple[list[tuple[list[str], dict[str, bool], str, bool]], str | None, str | None]:
         """Two-step Program-of-Thought: (1) generate & run Python sandbox, (2) grounded final selection."""
         base_prompt = self._format_user_prompt(pq, ctx, has_image=bool(image_url))
-        code_n = min(3, max(1, n_runs))
-        code_gens = await self.llm.generate_batch(
-            system_prompt=_SYS_CALC_CODE,
-            user_prompt=base_prompt,
-            n=code_n,
-            temperature=0.3 if code_n > 1 else 0.1,
-            max_tokens=1536 if enable_thinking else 640,
-            timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
-            enable_thinking=enable_thinking,
-            image_url=image_url,
-        )
 
-        exec_reports: list[str] = []
-        best_code: str | None = None
-        best_stdout: str | None = None
+        def _exec_code_gens(gens_list: list[LLMGeneration]) -> tuple[list[str], str | None, str | None]:
+            reports: list[str] = []
+            b_code: str | None = None
+            b_out: str | None = None
+            for idx, g in enumerate(gens_list, 1):
+                m = _PYTHON_BLOCK_RE.search(g.content) or _PYTHON_BLOCK_RE.search(g.raw_content)
+                if not m:
+                    continue
+                code = m.group(1).strip()
+                res: SandboxResult = run_python_math(code, timeout_sec=3.0)
+                if res.ok and (res.stdout or res.variables):
+                    if b_code is None:
+                        b_code = code
+                        b_out = res.stdout or json.dumps(res.variables, ensure_ascii=False)
+                    reports.append(
+                        f"[Lần tính Python #{idx}]\nCode:\n```python\n{code}\n```\n"
+                        f"Output: {res.stdout}\nBiến số: {res.variables}"
+                    )
+            return reports, b_code, b_out
 
-        for idx, g in enumerate(code_gens, 1):
-            m = _PYTHON_BLOCK_RE.search(g.content) or _PYTHON_BLOCK_RE.search(g.raw_content)
-            if not m:
-                continue
-            code = m.group(1).strip()
-            res: SandboxResult = run_python_math(code, timeout_sec=3.0)
-            if res.ok and (res.stdout or res.variables):
-                if best_code is None:
-                    best_code = code
-                    best_stdout = res.stdout or json.dumps(res.variables, ensure_ascii=False)
-                exec_reports.append(
-                    f"[Lần tính Python #{idx}]\nCode:\n```python\n{code}\n```\n"
-                    f"Output: {res.stdout}\nBiến số: {res.variables}"
+        # Arena Turbo fast path: 1 deterministic Python script (~1s); fallback to n=3 only if it fails!
+        if not enable_thinking:
+            fast_gens = await self.llm.generate_batch(
+                system_prompt=_SYS_CALC_CODE,
+                user_prompt=base_prompt,
+                n=1,
+                temperature=0.0,
+                max_tokens=384,
+                timeout_sec=min(25.0, max(10.0, remaining_sec * 0.35)),
+                enable_thinking=False,
+                image_url=image_url,
+            )
+            exec_reports, best_code, best_stdout = _exec_code_gens(fast_gens)
+            if not exec_reports:
+                retry_gens = await self.llm.generate_batch(
+                    system_prompt=_SYS_CALC_CODE,
+                    user_prompt=base_prompt,
+                    n=min(3, max(1, n_runs)),
+                    temperature=0.35,
+                    max_tokens=512,
+                    timeout_sec=min(30.0, max(10.0, remaining_sec * 0.4)),
+                    enable_thinking=False,
+                    image_url=image_url,
                 )
+                exec_reports, best_code, best_stdout = _exec_code_gens(retry_gens)
+        else:
+            code_n = min(3, max(1, n_runs))
+            code_gens = await self.llm.generate_batch(
+                system_prompt=_SYS_CALC_CODE,
+                user_prompt=base_prompt,
+                n=code_n,
+                temperature=0.3 if code_n > 1 else 0.1,
+                max_tokens=1536,
+                timeout_sec=min(45.0, max(15.0, remaining_sec * 0.45)),
+                enable_thinking=True,
+                image_url=image_url,
+            )
+            exec_reports, best_code, best_stdout = _exec_code_gens(code_gens)
 
         if exec_reports:
             sys_prompt = _SYS_CALC_FINAL
@@ -344,8 +373,8 @@ class AdaptiveRAGSolver:
                 user_prompt=final_prompt,
                 n=n_runs,
                 temperature=self.cfg.llm_temperature if n_runs > 1 else 0.1,
-                max_tokens=1536 if enable_thinking else 512,
-                timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
+                max_tokens=1536 if enable_thinking else 256,
+                timeout_sec=min(40.0, max(15.0, remaining_sec * 0.55)),
                 enable_thinking=enable_thinking,
             )
             return [_parse_single_generation(g, pq) for g in final_gens], best_code, best_stdout
@@ -360,8 +389,8 @@ class AdaptiveRAGSolver:
             system_prompt=sys_prompt,
             user_prompt=base_prompt,
             n=n_runs,
-            max_tokens=1536 if enable_thinking else 768,
-            timeout_sec=min(45.0, max(15.0, remaining_sec * 0.55)),
+            max_tokens=1536 if enable_thinking else 384,
+            timeout_sec=min(40.0, max(15.0, remaining_sec * 0.55)),
             enable_thinking=enable_thinking,
         )
         return [_parse_single_generation(g, pq) for g in gens], None, None
@@ -393,7 +422,9 @@ class AdaptiveRAGSolver:
                 question_type="true_false",
             )
             try:
-                opt_ctx = self.retriever.retrieve(sub_pq, escalated=escalated)
+                opt_ctx = self.retriever.retrieve(
+                    sub_pq, escalated=escalated, max_candidates=24 if escalated else 10
+                )
                 if not opt_ctx.formatted_context:
                     opt_ctx = base_ctx
             except Exception:
@@ -409,8 +440,8 @@ class AdaptiveRAGSolver:
                 user_prompt=user_p,
                 n=per_opt_n,
                 temperature=0.3 if per_opt_n > 1 else 0.1,
-                max_tokens=1536 if enable_thinking else 512,
-                timeout_sec=min(50.0, max(15.0, remaining_sec)),
+                max_tokens=1536 if enable_thinking else 256,
+                timeout_sec=min(45.0, max(15.0, remaining_sec)),
                 enable_thinking=enable_thinking,
                 image_url=image_url,
             )
@@ -537,8 +568,8 @@ class AdaptiveRAGSolver:
                 user_prompt=self._format_user_prompt(pq, ctx, has_image=use_visual),
                 n=pass1_n,
                 temperature=(0.3 if use_visual else self.cfg.llm_temperature) if pass1_n > 1 else 0.1,
-                max_tokens=1536 if use_visual else 768,
-                timeout_sec=min(50.0 if use_visual else 45.0, rem),
+                max_tokens=1536 if use_visual else 320,
+                timeout_sec=min(50.0 if use_visual else 35.0, rem),
                 enable_thinking=use_visual,
                 image_url=image_url,
             )

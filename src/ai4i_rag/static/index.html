@@ -100,7 +100,7 @@
       <textarea id="qInput" placeholder="Dán ảnh bằng Ctrl+V ở trên hoặc nhập/dán nguyên văn câu hỏi tại đây..."></textarea>
       <div class="row">
         <button id="solveBtn" onclick="solve()">Giải ngay (Ctrl+Enter)</button>
-        <label class="chk"><input type="checkbox" id="autoSolveChk"> Tự động giải ngay sau OCR</label>
+        <label class="chk"><input type="checkbox" id="autoSolveChk" checked> Tự động giải ngay sau OCR</label>
         <button class="secondary" onclick="clearAll()">Xóa</button>
         <span class="timer" id="timer">0.0s / 90s</span>
       </div>
@@ -187,17 +187,38 @@ function fillSample(idx) {
   document.getElementById('qInput').value = samples[idx].raw_text;
 }
 
+function resizeImageDataUrl(dataUrl, maxDim = 1280) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (img.width <= maxDim && img.height <= maxDim) {
+        resolve({dataUrl, mime: 'image/png'});
+        return;
+      }
+      const scale = Math.min(maxDim / img.width, maxDim / img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve({dataUrl: canvas.toDataURL('image/jpeg', 0.92), mime: 'image/jpeg'});
+    };
+    img.onerror = () => resolve({dataUrl, mime: 'image/png'});
+    img.src = dataUrl;
+  });
+}
+
 function handleFile(file) {
   if (!file || !file.type.startsWith('image/')) return;
   const reader = new FileReader();
   reader.onload = async () => {
-    const dataUrl = reader.result;
-    lastImageDataUrl = dataUrl;
-    lastImageMime = file.type || 'image/png';
+    const resized = await resizeImageDataUrl(reader.result, 1280);
+    lastImageDataUrl = resized.dataUrl;
+    lastImageMime = resized.mime;
     const prev = document.getElementById('imgPreview');
-    prev.src = dataUrl;
+    prev.src = resized.dataUrl;
     prev.style.display = 'inline-block';
-    await runOCR(dataUrl, file.type);
+    await runOCR(resized.dataUrl, resized.mime);
   };
   reader.readAsDataURL(file);
 }
@@ -269,9 +290,18 @@ async function solve(keepTimer) {
       </div>
     `).join('');
 
+    const statusBadge = d.confidence >= 0.99
+      ? '<span class="badge ok" style="font-size:15px;padding:6px 14px;">🟢 CHỐT</span>'
+      : (d.confidence >= 0.65
+          ? '<span class="badge ok" style="font-size:14px;padding:5px 12px;">🔵 ĐỒNG THUẬN CAO</span>'
+          : '<span class="badge warn" style="font-size:14px;padding:5px 12px;">🟡 CẦN KIỂM TRA</span>');
+
     out.innerHTML = `
       <div class="answer-box">
-        <div class="answer-letters">ĐÁP ÁN: ${esc((d.answers || []).join(', '))}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="answer-letters" style="font-size:38px;">ĐÁP ÁN: ${esc((d.answers || []).join(', '))}</div>
+          ${statusBadge}
+        </div>
         <div class="answer-text">${esc(d.answer_display || '')}</div>
       </div>
       <div class="meta-row">
