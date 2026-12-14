@@ -1336,7 +1336,7 @@ class AdaptiveRAGSolver:
                     ans2, conf2, cons2, expl2, _, ctx_wide = await self._solve_multi_choice_decomposed(
                         pq,
                         ctx_wide,
-                        n_runs=min(3, n_runs),
+                        n_runs=1,
                         remaining_sec=rem2,
                         escalated=True,
                         enable_thinking=True,
