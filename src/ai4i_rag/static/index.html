@@ -15,12 +15,11 @@
     margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     background: var(--bg); color: var(--text); line-height: 1.5;
   }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 18px; }
   header {
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-    border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 16px;
+    display: flex; justify-content: flex-end; align-items: center;
+    padding-bottom: 12px; margin-bottom: 14px;
   }
-  h1 { margin: 0; font-size: 20px; letter-spacing: 0.2px; }
   .badges { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; }
   .badge {
     padding: 4px 10px; border-radius: 999px; background: var(--card2);
@@ -28,37 +27,25 @@
   }
   .badge.ok { border-color: #166534; color: #86efac; background: #052e16; }
   .badge.warn { border-color: #854d0e; color: #fde047; background: #422006; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid { display: grid; grid-template-columns: 2.15fr 1fr; gap: 18px; align-items: start; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 16px;
   }
+  .card.answer-card { padding: 14px 16px; }
   .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--muted); margin-bottom: 8px; }
   .dropzone {
-    border: 2px dashed var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px;
-    background: #09101d; text-align: center; cursor: pointer; transition: border-color 0.15s;
+    border: 2px dashed var(--border); border-radius: 10px; padding: 14px; margin-top: 0; margin-bottom: 16px;
+    min-height: 150px; background: #09101d; text-align: center; cursor: pointer; transition: border-color 0.15s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
   }
   .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
-  .dropzone img { max-height: 110px; max-width: 100%; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
+  .dropzone img { max-height: 220px; max-width: 100%; border-radius: 6px; margin-top: 8px; border: 1px solid var(--border); }
   textarea {
-    width: 100%; min-height: 190px; resize: vertical; background: #09101d; color: var(--text);
-    border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit;
+    width: 100%; min-height: 270px; resize: vertical; background: #09101d; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-size: 15px; line-height: 1.55; font-family: inherit;
   }
   textarea:focus, input.scratch:focus { outline: none; border-color: var(--accent); }
-  .scratch-box {
-    margin-top: 12px; padding: 10px 12px; background: #09101d;
-    border: 1px solid var(--border); border-radius: 10px;
-  }
-  .scratch-head {
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
-    flex-wrap: wrap; margin-bottom: 6px;
-  }
-  .scratch-row { display: flex; gap: 8px; align-items: center; }
-  input.scratch {
-    flex: 1; background: var(--card); color: #fde68a; border: 1px solid var(--border);
-    border-radius: 8px; padding: 8px 10px; font-size: 14px;
-    font-family: Consolas, "Courier New", monospace; letter-spacing: 1px;
-  }
   .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
   button {
     cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600;
@@ -67,7 +54,12 @@
   button:disabled { opacity: 0.5; cursor: not-allowed; }
   button.secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); padding: 6px 10px; font-size: 12px; }
   button.secondary:hover { border-color: var(--accent); }
-  .samples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  input.scratch {
+    display: block; width: 100%; height: 42px; margin-top: 28px;
+    background: #09101d; color: #fde68a; border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 12px; font-size: 14px;
+    font-family: Consolas, "Courier New", monospace; letter-spacing: 1px;
+  }
   .answer-box {
     background: #062818; border: 2px solid var(--green); border-radius: 10px;
     padding: 14px 16px; margin-bottom: 14px;
@@ -84,7 +76,7 @@
     padding: 10px; margin-top: 8px; font-size: 12.5px;
   }
   .cite-head { font-weight: 600; color: #93c5fd; margin-bottom: 4px; }
-  .timer { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--amber); margin-left: auto; }
+  .timer { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--amber); margin-left: 6px; }
   .muted { color: var(--muted); font-size: 13px; }
   label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 </style>
@@ -92,26 +84,21 @@
 <body>
 <div class="wrap">
   <header>
-    <div>
-      <h1>AI4Industry Challenge 2026 — Offline RAG + Native VLM OCR</h1>
-      <div class="muted">Port 9011 · Qwen3.5-4B + Embedding 0.6B + Reranker 0.6B = 5.85B ≤ 7B · 100% Offline L40S</div>
-    </div>
     <div class="badges" id="healthBadges">
-      <span class="badge">Đang kiểm tra trạng thái...</span>
+      <span class="badge warn">vLLM Starting...</span>
     </div>
   </header>
 
   <div class="grid">
     <div class="card">
-      <div class="label">1. Chụp màn hình BTC → Nhấn Ctrl+V bất kỳ đâu (hoặc thả/chọn ảnh) để OCR 100% tự động</div>
       <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
-        <div id="ocrStatus" class="muted">📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)</div>
+        <div id="ocrStatus" class="muted"></div>
         <img id="imgPreview" style="display:none;" alt="Screenshot preview">
         <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFile(this.files[0])">
       </div>
 
-      <div class="label">2. Nội dung câu hỏi (có thể rà nhanh &amp; chỉnh sửa trước khi giải)</div>
       <textarea id="qInput" placeholder="Dán ảnh bằng Ctrl+V ở trên hoặc nhập/dán nguyên văn câu hỏi tại đây..."></textarea>
+
       <div class="row">
         <button id="solveBtn" onclick="solve()">Giải ngay (Ctrl+Enter)</button>
         <select id="qTypeSelect" style="background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:8px 10px;font-size:13px;" title="Loại câu hỏi (mặc định tự nhận diện từ ngoặc của BTC)">
@@ -121,39 +108,22 @@
           <option value="true_false">Đúng / Sai</option>
         </select>
         <label class="chk"><input type="checkbox" id="autoSolveChk" checked> Tự động giải sau OCR</label>
-        <button class="secondary" onclick="clearAll()">Xóa (Esc)</button>
         <span class="timer" id="timer">0.0s / 90s</span>
+        <button class="secondary" style="margin-left:auto;" onclick="clearAll()">Xóa (Esc)</button>
       </div>
 
-      <div class="scratch-box">
-        <div class="scratch-head">
-          <div class="label" style="margin:0;">3. Ô ghi nháp tạm (gõ chuỗi bit dài / số liệu trong lúc chờ OCR)</div>
-          <span class="muted" id="scratchMeta" style="font-size:11.5px;font-family:Consolas,monospace;"></span>
-        </div>
-        <div class="scratch-row">
-          <input type="text" id="scratchInput" class="scratch" autocomplete="off" spellcheck="false"
-            placeholder="Nhập tạm VD: 1011111011111 (không bị xóa khi OCR xong — bấm Copy để dán vào ô trên)">
-          <button type="button" class="secondary" id="copyScratchBtn" onclick="copyScratch()">Copy</button>
-          <button type="button" class="secondary" onclick="clearScratch()">Xóa</button>
-        </div>
-      </div>
-
-      <div style="margin-top:14px;">
-        <div class="label">10 Câu hỏi mẫu chính thức của BTC (nhấn để điền nhanh)</div>
-        <div class="samples" id="sampleBtns"></div>
-      </div>
+      <input type="text" id="scratchInput" class="scratch" autocomplete="off" spellcheck="false" aria-label="Ô ghi nháp tạm">
     </div>
 
-    <div class="card">
-      <div class="label">Kết quả suy luận &amp; Bằng chứng giáo trình</div>
-      <div id="resultArea" class="muted">Chưa có kết quả. Nhấn <b>Ctrl+V</b> dán ảnh màn hình BTC hoặc nhập câu hỏi rồi bấm <b>Giải ngay</b>.</div>
+    <div class="card answer-card">
+      <div class="label">Đáp án</div>
+      <div id="resultArea" class="muted">Chưa có đáp án.</div>
     </div>
   </div>
 </div>
 
 <script>
 let timerHandle = null;
-let samples = [];
 let roundStart = null;
 let lastImageDataUrl = null;
 let lastImageMime = 'image/png';
@@ -177,52 +147,15 @@ function stopTimer(overrideSec) {
   document.getElementById('timer').textContent = `${sec}s / 90s`;
 }
 
-function updateScratchMeta() {
-  const val = document.getElementById('scratchInput').value;
-  const metaEl = document.getElementById('scratchMeta');
-  if (!val) { metaEl.textContent = ''; return; }
-  const trimmed = val.trim();
-  if (/^[01\s]+$/.test(trimmed)) {
-    const bits = trimmed.replace(/\s+/g, '');
-    const runs = (bits.match(/1+/g) || []).map(r => r.length);
-    metaEl.textContent = `${bits.length} bit · cụm '1': [${runs.join(', ') || 0}]`;
-  } else {
-    metaEl.textContent = `${val.length} ký tự`;
-  }
-}
-
-function copyScratch() {
-  const el = document.getElementById('scratchInput');
-  const btn = document.getElementById('copyScratchBtn');
-  if (!el.value) return;
-  el.select();
-  el.setSelectionRange(0, el.value.length);
-  const done = () => {
-    btn.textContent = '✓ Đã copy';
-    setTimeout(() => { btn.textContent = 'Copy'; }, 1000);
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(el.value).then(done).catch(() => { document.execCommand('copy'); done(); });
-  } else {
-    document.execCommand('copy');
-    done();
-  }
-}
-
-function clearScratch() {
-  document.getElementById('scratchInput').value = '';
-  updateScratchMeta();
-}
-
 function clearAll() {
   document.getElementById('qInput').value = '';
   document.getElementById('qTypeSelect').value = '';
-  clearScratch();
+  document.getElementById('scratchInput').value = '';
   document.getElementById('imgPreview').style.display = 'none';
   lastImageDataUrl = null;
   lastImageMime = 'image/png';
-  document.getElementById('ocrStatus').innerHTML = '📷 <b>Win+Shift+S → Ctrl+V</b> dán ảnh câu hỏi vào đây (hoặc nhấn để chọn ảnh / chụp camera)';
-  document.getElementById('resultArea').innerHTML = '<div class="muted">Chưa có kết quả. Nhấn <b>Ctrl+V</b> dán ảnh màn hình BTC hoặc nhập câu hỏi rồi bấm <b>Giải ngay</b>.</div>';
+  document.getElementById('ocrStatus').innerHTML = '';
+  document.getElementById('resultArea').innerHTML = '<div class="muted">Chưa có đáp án.</div>';
   document.getElementById('timer').textContent = '0.0s / 90s';
 }
 
@@ -231,12 +164,8 @@ async function loadHealth() {
   try {
     const r = await fetch('/health');
     const d = await r.json();
-    const kb = d.knowledge_base || {};
-    const pB = d.param_audit ? `${d.param_audit.total_inference_billions}B ≤ 7B` : '5.85B ≤ 7B';
     document.getElementById('healthBadges').innerHTML = `
       <span class="badge ${d.vllm_ready ? 'ok' : 'warn'}">${d.vllm_ready ? 'vLLM Online' : 'vLLM Starting...'}</span>
-      <span class="badge ok">Port ${esc(d.port)} · ${esc(pB)}</span>
-      <span class="badge">Chunks: ${kb.chunks || 0} · Công thức: ${kb.formula_bank || 0} · Bảng: ${kb.spec_tables || 0}</span>
     `;
     if (d.vllm_ready && healthPollHandle) {
       clearInterval(healthPollHandle);
@@ -245,26 +174,8 @@ async function loadHealth() {
       healthPollHandle = setInterval(loadHealth, 5000);
     }
   } catch (e) {
-    document.getElementById('healthBadges').innerHTML = `<span class="badge warn">Health check error</span>`;
+    document.getElementById('healthBadges').innerHTML = `<span class="badge warn">vLLM Starting...</span>`;
   }
-}
-
-async function loadSamples() {
-  try {
-    const r = await fetch('/api/samples');
-    samples = await r.json();
-    const box = document.getElementById('sampleBtns');
-    box.innerHTML = samples.map((s, i) =>
-      `<button class="secondary" onclick="fillSample(${i})">Câu ${s.number} (${esc(s.question_type_raw || s.question_type)})</button>`
-    ).join('');
-  } catch (e) {}
-}
-
-function fillSample(idx) {
-  if (!samples[idx]) return;
-  lastImageDataUrl = null;
-  document.getElementById('imgPreview').style.display = 'none';
-  document.getElementById('qInput').value = samples[idx].raw_text;
 }
 
 function resizeImageDataUrl(dataUrl, maxDim = 1280) {
@@ -307,10 +218,9 @@ async function runOCR(dataUrl, mimeType) {
   const statusEl = document.getElementById('ocrStatus');
   const autoSolve = document.getElementById('autoSolveChk').checked;
   const solveBtn = document.getElementById('solveBtn');
-  // Immediately clear previous question's answer so teammates never misread stale output!
   document.getElementById('qTypeSelect').value = '';
-  document.getElementById('resultArea').innerHTML = '<div class="muted">⏳ Đang đọc ảnh câu hỏi mới bằng <b>Qwen3.5-4B Native VLM</b>...</div>';
-  statusEl.innerHTML = '⏳ Đang OCR bằng <b>Qwen3.5-4B Native VLM</b>...';
+  document.getElementById('resultArea').innerHTML = '<div class="muted">⏳ Đang đọc ảnh câu hỏi mới...</div>';
+  statusEl.innerHTML = '⏳ Đang OCR...';
   solveBtn.disabled = true;
   startTimer();
 
@@ -323,7 +233,7 @@ async function runOCR(dataUrl, mimeType) {
     const d = await resp.json();
     if (!resp.ok) throw new Error(d.detail || 'OCR error');
     document.getElementById('qInput').value = d.raw_text || '';
-    statusEl.innerHTML = `✅ OCR hoàn tất trong <b>${d.ocr_latency_sec}s</b>! Rà nhanh 2 giây rồi nhấn <b>Ctrl+Enter</b>.`;
+    statusEl.innerHTML = `✅ OCR xong (${d.ocr_latency_sec}s)`;
     if (autoSolve && d.raw_text) {
       solveBtn.disabled = false;
       await solve(true);
@@ -344,7 +254,7 @@ async function solve(keepTimer) {
   const btn = document.getElementById('solveBtn');
   const out = document.getElementById('resultArea');
   btn.disabled = true;
-  out.innerHTML = '<div class="muted">Đang truy xuất giáo trình (BM25 + Dense + Reranker + Công thức/Bảng), chạy Python Sandbox nếu cần và bỏ phiếu đồng thuận...</div>';
+  out.innerHTML = '<div class="muted">Đang truy xuất giáo trình và suy luận...</div>';
   if (!keepTimer) startTimer();
 
   try {
@@ -363,18 +273,6 @@ async function solve(keepTimer) {
     const d = await resp.json();
     if (!resp.ok) throw new Error(d.detail || 'Server error');
 
-    const pyBlock = d.python_output ? `
-      <div class="label" style="margin-top:12px;">Python Math Sandbox (0B)</div>
-      <div class="code-box">${esc(d.python_code || '')}\n\n# Output:\n${esc(d.python_output)}</div>
-    ` : '';
-
-    const cites = (d.citations || []).map((c, idx) => `
-      <div class="cite">
-        <div class="cite-head">[${idx+1}] ${esc(c.breadcrumb)} · Trang ${esc((c.book_pages && c.book_pages.length ? c.book_pages : c.pdf_pages).join(', '))} (score: ${c.score})</div>
-        <div class="muted">${esc(c.excerpt)}...</div>
-      </div>
-    `).join('');
-
     const statusBadge = d.confidence >= 0.99
       ? '<span class="badge ok" style="font-size:15px;padding:6px 14px;">🟢 CHỐT</span>'
       : (d.confidence >= 0.65
@@ -382,29 +280,16 @@ async function solve(keepTimer) {
           : '<span class="badge warn" style="font-size:14px;padding:5px 12px;">🟡 CẦN KIỂM TRA</span>');
 
     out.innerHTML = `
-      <div class="answer-box">
+      <div class="answer-box" style="margin-bottom:0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div class="answer-letters" style="font-size:38px;">ĐÁP ÁN: ${esc((d.answers || []).join(', '))}</div>
+          <div class="answer-letters" style="font-size:40px;">${esc((d.answers || []).join(', '))}</div>
           ${statusBadge}
         </div>
-        <div class="answer-text">${esc(d.answer_display || '')}</div>
-      </div>
-      <div class="meta-row">
-        <span class="badge ok">Loại: ${esc(d.question_type_label)}</span>
-        <span class="badge">Tin cậy: ${(d.confidence * 100).toFixed(0)}% (${esc(d.consensus_detail)})</span>
-        <span class="badge">Suy luận: ${d.latency_sec}s / 90s</span>
-        ${d.needs_calculation ? '<span class="badge ok">Nhánh Tính toán</span>' : ''}
-        ${d.used_image ? '<span class="badge ok">Multimodal VLM-RAG</span>' : ''}
-        ${d.escalated ? '<span class="badge warn">Đã mở rộng ngữ cảnh</span>' : ''}
-      </div>
-      <div style="margin-top:10px;">
-        <div class="label">Giải thích</div>
-        <div>${esc(d.explanation || '')}</div>
-      </div>
-      ${pyBlock}
-      <div style="margin-top:12px;">
-        <div class="label">Nguồn trích dẫn từ giáo trình</div>
-        ${cites || '<div class="muted">Không có trích dẫn</div>'}
+        <div class="answer-text" style="margin-top:8px;">${esc(d.answer_display || '')}</div>
+        <div class="meta-row" style="margin:10px 0 0 0;">
+          <span class="badge">Tin cậy: ${(d.confidence * 100).toFixed(0)}%</span>
+          <span class="badge">${d.latency_sec}s / 90s</span>
+        </div>
       </div>
     `;
     stopTimer();
@@ -440,13 +325,11 @@ dz.addEventListener('drop', (e) => {
 document.getElementById('qInput').addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') solve();
 });
-document.getElementById('scratchInput').addEventListener('input', updateScratchMeta);
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') clearAll();
 });
 
 loadHealth();
-loadSamples();
 </script>
 </body>
 </html>
