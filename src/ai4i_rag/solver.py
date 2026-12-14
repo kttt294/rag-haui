@@ -90,8 +90,9 @@ QUY TẮC BẮT BUỘC:
 _SYS_TRUE_FALSE = """Bạn là chuyên gia Mạng truyền thông công nghiệp (giáo trình Hoàng Minh Sơn).
 Nhiệm vụ: Đánh giá khách quan xem phát biểu là ĐÚNG (`A`) hay SAI (`B`) so với tài liệu giáo trình.
 QUY TẮC BẮT BUỘC:
-- So sánh từng vế của phát biểu với đúng nội dung kỹ thuật trong tài liệu giáo trình:
-  * Nếu toàn bộ các ý kỹ thuật đều ĐÚNG theo giáo trình (kể cả khi diễn đạt lại bằng từ đồng nghĩa tiếng Việt như "hai dây tín hiệu" ↔ "hai dây dẫn mang tín hiệu") → `verdict: "Đúng"`, `answers: ["A"]`.
+- Đọc ĐẦY ĐỦ MỌI đoạn trích dẫn được cung cấp (chú ý cả các câu về yêu cầu riêng vs gửi đồng loạt broadcast/không đáp ứng) và so sánh từng vế phát biểu với nội dung kỹ thuật trong giáo trình:
+  * Lưu ý thuật ngữ đồng nghĩa chuẩn giáo trình: `mức trội / bit trội (dominant)` = **lấn át** (khi xung đột CSMA/CA, trạm phát mức trội/lấn át tiếp tục phát bình thường); `mức lặn / bit lặn (recessive)` = **bị lấn át** (phát hiện xung đột và ngừng phát); `hai dây tín hiệu` = `hai dây dẫn mang tín hiệu`.
+  * Nếu toàn bộ các ý kỹ thuật đều ĐÚNG bản chất theo giáo trình (kể cả khi diễn đạt lại bằng từ đồng nghĩa tiếng Việt, tóm gọn đúng bản chất lớp OSI, hoặc suy luận trực tiếp hiển nhiên từ cấu trúc mạng trong sách — ví dụ trong hình sao, chỉ sự cố trạm trung tâm mới làm tê liệt toàn mạng nên đứt 1 cáp trạm ngoại vi không làm gián đoạn các trạm còn lại) → `verdict: "Đúng"`, `answers: ["A"]`.
   * CHỈ đánh `verdict: "Sai"`, `answers: ["B"]` khi có sai lệch kỹ thuật thực sự (đảo ngược chiều bao hàm/cực tính, sai con số, sai tên giao thức/lớp OSI, sai cột bảng, hoặc mâu thuẫn trực tiếp với giáo trình).
 - KHÔNG viết lại đề bài. KHÔNG viết chữ bên ngoài khối JSON.
 - Đặt `explanation` rồi `verdict` (`"Đúng"` hoặc `"Sai"`) TRƯỚC `answers` để `answers` khớp tuyệt đối 100% với kết luận vừa viết:
@@ -129,6 +130,7 @@ QUY TẮC BẮT BUỘC:
 - KHÔNG viết bất kỳ văn bản giải thích nào bên ngoài khối code. Xuất NGAY ```python ... ```!
 - ĐÃ CÓ SẴN các hàm chuẩn trong môi trường: `math`, `sqrt`, `log2`, `bit_stuff(bits, n=5)` (trả về `(chuỗi_sau_nhồi, số_bit_0_đã_nhồi)`), và `crc_remainder(data_bits, gen_bits)` (trả về `(phần_dư_R, chuỗi_gửi_D)`).
 - **QUY TẮC CRC & NHỒI BIT:** Với MỌI bài CRC hoặc nhồi bit, **BẮT BUỘC GỌI TRỰC TIẾP `crc_remainder(I, G)` hoặc `bit_stuff(bits, n)`** — TUYỆT ĐỐI KHÔNG tự viết vòng lặp XOR/chia tay (dễ sai bit)!
+- **QUY TẮC MÔ HÌNH TƯỜNG MINH:** Nếu đề bài ĐÃ cho tường minh mô hình xác suất hoặc biểu thức ở một lượt thử cụ thể (ví dụ 2 trạm chọn ngẫu nhiên đồng đều trong `K = 2^k` khe thời gian → xác suất chọn trùng ở lượt đó là `1/K`), BẮT BUỘC tính trực tiếp theo giả thiết tường minh của đề bài — KHÔNG chép nhầm giá trị `p(i)` của lượt khác trong ví dụ giáo trình!
 - **KIỂM TRA ĐỦ MỌI THÀNH PHẦN PHỤ TRONG ĐỀ & GIÁO TRÌNH:** Đọc kỹ từng cụm từ điều kiện trong đề trước khi lập công thức: ví dụ "bao gồm cả 3 bit lặng / Interframe Space" (còn nếu ghi "KHÔNG tính 3 bit lặng" thì tuyệt đối KHÔNG cộng 3), "có 1 bit parity và 1 bit stop", khung Modbus ASCII gồm đầy đủ `:` (1) + địa chỉ (2) + mã hàm (2) + dữ liệu (2*byte) + LRC (2) + CR/LF (2) ký tự (mỗi ký tự 10 bit nếu có parity), đơn vị (`kbit/s = 1e3`, `Mbit/s = 1e6`, `μs = 1e-6 s`, `c = 3e8 m/s`). Nếu đề bài ĐÃ ghi rõ biểu thức trong ngoặc (ví dụ `RTU: 11 bit/ký tự cho 4+d byte` thì `4+d` ĐÃ gồm địa chỉ + mã hàm + 2 byte CRC — KHÔNG tự cộng thêm 2 byte CRC lần nữa; `':' + 2 + 2 + 2d + 2 + 2` thì `':'` là 1 ký tự), PHẢI dùng chính xác biểu thức đó!
 - CHỈ `print(...)` tên đại lượng và giá trị số/chuỗi tính được. TUYỆT ĐỐI KHÔNG in chữ "Đáp án đúng: A/B/C/D" trong code Python!"""
 
@@ -701,7 +703,8 @@ class AdaptiveRAGSolver:
             "\n\n=== LƯU Ý QUAN TRỌNG VỀ ẢNH ĐÍNH KÈM ===\n"
             "Ảnh gốc của câu hỏi (kèm sơ đồ/đồ thị/giản đồ) được đính kèm trực tiếp ở đầu tin nhắn này. "
             "Hãy QUAN SÁT TRỰC TIẾP trên ảnh gốc (đọc chính xác tọa độ từng đường cong trên đồ thị, "
-            "đọc chính xác từng mũi tên/thông số trên sơ đồ, quan sát kỹ CẢ hai nửa trái và phải của giản đồ sóng) "
+            "đọc chính xác từng mũi tên/thông số trên sơ đồ, quan sát kỹ CẢ hai nửa trái và phải của giản đồ sóng; "
+            "nếu câu hỏi có chuỗi bit nhị phân dài cho nhồi bit/CRC, hãy tự đếm lại từng cụm bit '1' liên tiếp trực tiếp trên ảnh gốc thay vì tin mù chuỗi OCR) "
             "kết hợp đối chiếu chặt với tên Hình và nội dung giáo trình truy xuất ở trên để đảm bảo MỌI vế của phương án chọn đều khớp hoàn toàn với ảnh gốc lẫn giáo trình — "
             "TUYỆT ĐỐI KHÔNG chọn phương án có vế mâu thuẫn với những gì chính bạn vừa nhận diện!"
             if has_image

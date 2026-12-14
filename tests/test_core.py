@@ -354,11 +354,12 @@ def test_two_column_parser_ber_ocr_dict_and_honest_confidence_gate():
 
     # 2. BER calculation detection + OCR typo dictionary
     pq_ber = parse_question(
-        "Câu 1. (Chọn 1 đáp án) Tỷ lệ lỗi bit BER trên cấp quang của trạm tổ dùng cáp dệt khi truyền 10^6 bit có 5 bit lỗi?\n"
+        "Câu 1. (Chọn 1 đáp án) Tỷ lệ lỗi bit BER trên cấp quang miền nhiễm nhiều điện tử của trạm tổ dùng cáp dệt khi truyền 10^6 bit có 5 bit lỗi?\n"
         "A. 5e-6\nB. 5e-5"
     )
     assert pq_ber.needs_calculation is True
     assert "cáp quang" in pq_ber.question and "trạm tớ" in pq_ber.question and "cáp dẹt" in pq_ber.question
+    assert "miễn nhiễm" in pq_ber.question and "nhiễu điện từ" in pq_ber.question
 
     # 3. Unit equivalence + Explicit ID lookup (Bảng 5.1)
     r = HybridRetriever(Settings())

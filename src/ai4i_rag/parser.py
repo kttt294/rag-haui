@@ -202,6 +202,8 @@ def _sanitize_ocr_vietnamese(text: str) -> str:
     text = re.sub(r"\bcấp\s+quang\b", "cáp quang", text, flags=re.IGNORECASE)
     text = re.sub(r"\btrạm\s+tổ\b", "trạm tớ", text, flags=re.IGNORECASE)
     text = re.sub(r"\bcáp\s+dệt\b", "cáp dẹt", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bmiền\s+nhiễm\b", "miễn nhiễm", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:nhiều\s+điện\s+t[ửừ]|nhiễu\s+điện\s+tử)\b", "nhiễu điện từ", text, flags=re.IGNORECASE)
     return text
 
 
