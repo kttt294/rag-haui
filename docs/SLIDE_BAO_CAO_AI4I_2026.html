@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>PKA AI4fun — Báo cáo Giải pháp Kỹ thuật AI4Industry Challenge 2026</title>
+<style>
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --navy: #0B1F4B;
+    --navy2: #132C63;
+    --blue: #1D4ED8;
+    --sky: #EFF6FF;
+    --orange: #F97316;
+    --amber: #D97706;
+    --green: #15803D;
+    --green-bg: #DCFCE7;
+    --slate: #0F172A;
+    --text: #1E293B;
+    --muted: #475569;
+    --border: #CBD5E1;
+    --bg: #F8FAFC;
+    --white: #FFFFFF;
+  }
+  html, body {
+    width: 1280px;
+    background: #E2E8F0;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+    color: var(--text);
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .slide {
+    width: 1280px;
+    height: 720px;
+    background: var(--white);
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    flex-direction: column;
+  }
+  .slide:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  /* Cover Slide */
+  .slide.cover {
+    background: linear-gradient(135deg, #071433 0%, #0B1F4B 52%, #17367A 100%);
+    color: #FFFFFF;
+    padding: 48px 58px 40px 58px;
+    justify-content: space-between;
+  }
+  .cover-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pill-dark {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: rgba(249, 115, 22, 0.16);
+    border: 1px solid rgba(249, 115, 22, 0.55);
+    color: #FDBA74;
+    font-weight: 700;
+    font-size: 13.5px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .pill-port {
+    padding: 7px 16px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(74, 222, 128, 0.55);
+    color: #86EFAC;
+    font-weight: 700;
+    font-size: 13.5px;
+  }
+  .cover-main {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 36px;
+    align-items: center;
+    margin: 12px 0;
+  }
+  .cover-title {
+    font-size: 40px;
+    font-weight: 800;
+    line-height: 1.18;
+    letter-spacing: -0.4px;
+    color: #FFFFFF;
+    margin-bottom: 14px;
+  }
+  .cover-title span { color: #FB923C; }
+  .cover-sub {
+    font-size: 17.5px;
+    line-height: 1.5;
+    color: #CBD5E1;
+    margin-bottom: 22px;
+  }
+  .team-card {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 16px;
+    padding: 22px 24px;
+    backdrop-filter: blur(6px);
+  }
+  .team-name {
+    font-size: 24px;
+    font-weight: 800;
+    color: #FB923C;
+    margin-bottom: 4px;
+  }
+  .team-org {
+    font-size: 14.5px;
+    color: #E2E8F0;
+    font-weight: 600;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  }
+  .member-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 14px;
+    font-size: 14.5px;
+    color: #F1F5F9;
+    margin-bottom: 14px;
+  }
+  .member-list li::before {
+    content: "▸ ";
+    color: #FB923C;
+    font-weight: 800;
+  }
+  .contact-box {
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.25);
+    font-size: 13.5px;
+    color: #CBD5E1;
+    line-height: 1.65;
+  }
+  .contact-box b { color: #FFFFFF; }
+  .cover-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .cover-kpi {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .cover-kpi .val {
+    font-size: 23px;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .cover-kpi .val.green { color: #4ADE80; }
+  .cover-kpi .val.orange { color: #FDBA74; }
+  .cover-kpi .lbl {
+    font-size: 12.5px;
+    color: #CBD5E1;
+    margin-top: 3px;
+  }
+
+  /* Standard Content Slide */
+  .s-header {
+    background: var(--navy);
+    color: #FFFFFF;
+    padding: 18px 46px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 4px solid var(--orange);
+  }
+  .s-header .tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: #FDBA74;
+    margin-bottom: 3px;
+  }
+  .s-header h2 {
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+  }
+  .s-header .brand {
+    text-align: right;
+    font-size: 12.5px;
+    color: #CBD5E1;
+    line-height: 1.4;
+  }
+  .s-header .brand b { color: #FFFFFF; font-size: 14px; }
+
+  .s-body {
+    flex: 1;
+    padding: 24px 46px 16px 46px;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .s-footer {
+    height: 34px;
+    background: #FFFFFF;
+    border-top: 1px solid #E2E8F0;
+    padding: 0 46px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    color: #64748B;
+  }
+  .s-footer b { color: var(--navy); }
+
+  /* Reusable Layout Components */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-2-wide { display: grid; grid-template-columns: 1.28fr 1fr; gap: 18px; }
+  .grid-2-right { display: grid; grid-template-columns: 1fr 1.32fr; gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  .card {
+    background: var(--white);
+    border: 1px solid #CBD5E1;
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  .card.navy-top { border-top: 4px solid var(--navy); }
+  .card.blue-top { border-top: 4px solid var(--blue); }
+  .card.orange-top { border-top: 4px solid var(--orange); }
+  .card.green-top { border-top: 4px solid var(--green); }
+  .card.tint { background: #EFF6FF; border-color: #BFDBFE; }
+  .card.tint-green { background: #F0FDF4; border-color: #BBF7D0; }
+  .card.tint-orange { background: #FFF7ED; border-color: #FED7AA; }
+
+  .card-title {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--navy);
+    margin-bottom: 9px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge-sm {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #DBEAFE;
+    color: #1E40AF;
+  }
+  .badge-sm.green { background: #DCFCE7; color: #166534; }
+  .badge-sm.orange { background: #FFEDD5; color: #9A3412; }
+
+  ul.clean {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13.8px;
+    line-height: 1.44;
+  }
+  ul.clean li {
+    padding-left: 16px;
+    position: relative;
+  }
+  ul.clean li::before {
+    content: "●";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--blue);
+    font-size: 10px;
+    line-height: 1.95;
+  }
+  ul.clean.orange li::before { color: var(--orange); }
+  ul.clean.green li::before { color: var(--green); }
+
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #0F172A;
+  }
+  .slide.cover code, table.tbl th code {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #FDE68A;
+  }
+  table.tbl.compact th { padding: 7px 9px; font-size: 12px; }
+  table.tbl.compact td { padding: 5.5px 9px; font-size: 12px; line-height: 1.3; }
+  .code-dark {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    background: #0F172A;
+    color: #E2E8F0;
+    padding: 11px 14px;
+    border-radius: 8px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .code-dark .kw { color: #7DD3FC; }
+  .code-dark .ok { color: #4ADE80; }
+  .code-dark .hl { color: #FDBA74; }
+
+  table.tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.tbl th {
+    background: var(--navy);
+    color: #FFFFFF;
+    text-align: left;
+    padding: 9px 11px;
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+  table.tbl td {
+    padding: 8px 11px;
+    border-bottom: 1px solid #E2E8F0;
+    vertical-align: middle;
+  }
+  table.tbl tr:nth-child(even) td { background: #F8FAFC; }
+  table.tbl tr.total td {
+    background: #DCFCE7;
+    font-weight: 800;
+    color: #14532D;
+    border-top: 2px solid #16A34A;
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .ctr { text-align: center; }
+
+  .stat-box {
+    background: var(--white);
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    padding: 12px 14px;
+    text-align: center;
+  }
+  .stat-box .big {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--navy);
+    line-height: 1.15;
+  }
+  .stat-box .big.green { color: var(--green); }
+  .stat-box .big.blue { color: var(--blue); }
+  .stat-box .big.orange { color: var(--orange); }
+  .stat-box .sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+    line-height: 1.3;
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 205px 1fr 92px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+    font-size: 13px;
+  }
+  .bar-track {
+    height: 18px;
+    background: #E2E8F0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+  .bar-val {
+    text-align: right;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--navy);
+  }
+
+  /* UI Mockup inside Slide 10 */
+  .ui-mock {
+    background: #0B1220;
+    color: #E6EEFC;
+    border-radius: 10px;
+    padding: 12px;
+    border: 1px solid #334155;
+    font-size: 11px;
+  }
+  .ui-mock-top {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
+  .ui-pill {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #052E16;
+    border: 1px solid #166534;
+    color: #86EFAC;
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+  .ui-mock-grid {
+    display: grid;
+    grid-template-columns: 2.1fr 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+  .ui-panel {
+    background: #121B2E;
+    border: 1px solid #263657;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .ui-drop {
+    border: 1.5px dashed #334155;
+    border-radius: 6px;
+    height: 44px;
+    background: #09101D;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #93A7CC;
+    margin-bottom: 8px;
+    font-size: 10px;
+  }
+  .ui-ta {
+    border: 1px solid #263657;
+    border-radius: 6px;
+    height: 76px;
+    background: #09101D;
+    padding: 6px 8px;
+    color: #CBD5E1;
+    margin-bottom: 8px;
+    line-height: 1.35;
+    font-size: 10px;
+  }
+  .ui-btn-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 9.5px;
+  }
+  .ui-btn-blue {
+    background: #3B82F6;
+    color: #FFF;
+    padding: 4px 8px;
+    border-radius: 5px;
+    font-weight: 700;
+  }
+  .ui-btn-sec {
+    background: #18243D;
+    border: 1px solid #263657;
+    color: #E6EEFC;
+    padding: 3px 7px;
+    border-radius: 5px;
+  }
+  .ui-scratch {
+    border: 1px solid #263657;
+    border-radius: 6px;
+    height: 24px;
+    background: #09101D;
+    padding: 4px 8px;
+    color: #FDE68A;
+    font-family: Consolas, monospace;
+    font-size: 10px;
+  }
+  .ui-ans {
+    background: #062818;
+    border: 1.5px solid #22C55E;
+    border-radius: 7px;
+    padding: 10px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== SLIDE 1: COVER ==================== -->
+<section class="slide cover">
+  <div class="cover-top">
+    <div class="pill-dark">AI4Industry Challenge 2026 · Báo cáo Giải pháp Kỹ thuật</div>
+    <div class="pill-port">Docker Port 9011 · 100% Offline L40S</div>
+  </div>
+
+  <div class="cover-main">
+    <div>
+      <div class="cover-title">
+        Hệ thống Trợ lý Kỹ thuật Công nghiệp<br>
+        <span>Agentic Neuro-Symbolic Multimodal RAG</span><br>
+        100% Offline (≤ 7B Tham số)
+      </div>
+      <div class="cover-sub">
+        Số hóa cấu trúc toàn bộ 271 trang <i>Giáo trình Mạng truyền thông công nghiệp</i> (Hoàng Minh Sơn, 2006) kết hợp <b>Qwen3.5-4B Native VLM-RAG</b>, <b>Tiền kiểm chứng biểu tượng 0B</b> và <b>Isolated Python Sandbox</b> cho thi đấu đối kháng thời gian thực &lt; 90 giây/câu.
+      </div>
+    </div>
+
+    <div class="team-card">
+      <div class="team-name">Đội thi: PKA AI4fun</div>
+      <div class="team-org">Trường Công nghệ Thông tin — Đại học Phenikaa</div>
+      <ul class="member-list">
+        <li>Kiều Thị Thu Trang</li>
+        <li>Trần Minh Đạt</li>
+        <li>Nguyễn Thanh Huệ</li>
+        <li>Dương Thế Phúc</li>
+        <li>Vũ Quốc Việt</li>
+      </ul>
+      <div class="contact-box">
+        <div><b>SĐT liên hệ:</b> 0879431486</div>
+        <div><b>Email:</b> kieuthutrang2904@gmail.com</div>
+        <div><b>Docker Hub:</b> kttt294/ai4i-rag-team-9011:v9</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-kpis">
+    <div class="cover-kpi">
+      <div class="val green">5.8514B ≤ 7.0B</div>
+      <div class="lbl">Tổng tham số suy luận (PASS · Apache 2.0)</div>
+    </div>
+    <div class="cover-kpi">
+      <div class="val orange">10 / 10 (100%)</div>
+      <div class="lbl">Câu hỏi mẫu chính thức BTC · TB ~5.9s</div>
+    </div>
+    <div class="cover-kpi">
+      <div class="val">931 / 1.000 ảnh</div>
+      <div class="lbl">Stress-test thực tế trên NVIDIA L40S 48GB</div>
+    </div>
+    <div class="cover-kpi">
+      <div class="val green">100% Offline</div>
+      <div class="lbl">Docker Compose cô lập cổng 9011 · 0 lỗi sập</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 2: PROBLEM & DESIGN PHILOSOPHY ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">01 · Phân tích bài toán &amp; Chiến lược</div>
+      <h2>Thách thức Cốt lõi &amp; Tư duy Thiết kế Hai Pha Tách biệt</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-4">
+      <div class="card navy-top">
+        <div class="card-title">1. Giáo trình Scan 271 trang</div>
+        <ul class="clean">
+          <li>Bản in năm 2006 có <b>28 trang mờ</b>, chứa <b>132 sơ đồ/đồ thị</b>, <b>38 bảng biểu</b>, <b>34 trang công thức LaTeX</b>.</li>
+          <li>Nhiều ký hiệu đặc thù: <code>10BASE-T</code>, <code>RS-485-IS</code>, <code>IEC 61158-2</code>, <code>AS-i</code> và lỗi in gốc.</li>
+        </ul>
+      </div>
+      <div class="card blue-top">
+        <div class="card-title">2. Ràng buộc ≤ 7.0B &amp; Offline</div>
+        <ul class="clean">
+          <li>Tổng tham số <b>toàn pipeline suy luận</b> (LLM + Embedding + Reranker + OCR) bắt buộc <b>≤ 7.0B</b>.</li>
+          <li>Chạy <b>100% offline</b> trên 01 GPU NVIDIA L40S 48GB, không gọi API bên ngoài.</li>
+        </ul>
+      </div>
+      <div class="card orange-top">
+        <div class="card-title">3. Đa dạng Câu hỏi Khó</div>
+        <ul class="clean orange">
+          <li><b>4 dạng đề:</b> Chọn 1 đáp án, Chọn nhiều đáp án, Đúng/Sai bẫy, và Tính toán (CRC, nhồi bit, UART, CAN, cáp).</li>
+          <li>Đề có thể chứa <b>ảnh sơ đồ/đồ thị</b> đã xóa chú thích.</li>
+        </ul>
+      </div>
+      <div class="card green-top">
+        <div class="card-title">4. Thi đấu Đối kháng &lt; 90s</div>
+        <ul class="clean green">
+          <li>Hai đội thi song song: đội nào có đáp án <b>nhanh &amp; đúng trước</b> giành quyền ghi điểm.</li>
+          <li>Yêu cầu giao diện <b>1 tab duy nhất</b> chia sẻ màn hình, dán ảnh <code>Ctrl+V</code> giải ngay.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="grid-2" style="flex:1;">
+      <div class="card tint">
+        <div class="card-title">PHA 1 — Tiền xử lý &amp; Làm giàu Tri thức Offline <span class="badge-sm">0B lúc thi</span></div>
+        <ul class="clean">
+          <li><b>Tận dụng đúng thể lệ:</b> Dùng mô hình VLM/LLM mã nguồn mở cỡ lớn ở giai đoạn tiền xử lý để số hóa 271 trang sách đạt độ chính xác tối đa.</li>
+          <li><b>3 lớp tri thức đóng gói sẵn vào Docker:</b> (1) <b>315 Parent / 808 Child Chunks</b> Markdown giàu cấu trúc; (2) <b>38 công thức tính toán</b> (<code>formula_bank.json</code>) đã kiểm chứng AST; (3) <b>38 bảng thông số chuẩn</b> (<code>spec_tables.json</code>).</li>
+          <li><b>Tiền tính toàn bộ chỉ mục:</b> Technical BM25 + ma trận Dense Vector NumPy chuẩn hóa L2 → truy xuất khởi tạo dưới <b>1 ms</b>.</li>
+        </ul>
+      </div>
+      <div class="card tint-green">
+        <div class="card-title">PHA 2 — Agentic Neuro-Symbolic Multimodal RAG <span class="badge-sm green">5.8514B Full BF16</span></div>
+        <ul class="clean green">
+          <li><b>Zero-extra-param VLM OCR:</b> Dùng chung duy nhất <code>Qwen/Qwen3.5-4B</code> cho cả đọc ảnh chụp màn hình BTC (kèm sơ đồ/đồ thị) lẫn suy luận RAG.</li>
+          <li><b>Phân tuyến thông minh theo nhãn đề BTC:</b> Mỗi loại câu hỏi đi qua chiến lược suy luận riêng + <b>Tiền kiểm chứng biểu tượng 0B</b> + <b>Python Sandbox cô lập</b>.</li>
+          <li><b>Tối ưu tốc độ đối kháng:</b> Vòng 1 chạy song song <code>n=3</code> (4–12s) → báo ngay <b>🟢 CHỐT</b>; chỉ tự động leo thang Deep Thinking khi bất đồng.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 2 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 3: OVERALL ARCHITECTURE ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">02 · Kiến trúc tổng thể hệ thống</div>
+      <h2>Kiến trúc Agentic Neuro-Symbolic Multimodal RAG (5.8514B)</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body" style="gap:12px;">
+    <div class="card" style="padding:14px 16px;">
+      <svg viewBox="0 0 1160 400" width="100%" height="385" xmlns="http://www.w3.org/2000/svg" style="font-family:Segoe UI, Arial, sans-serif;">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+          </marker>
+          <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8"/>
+          </marker>
+          <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803D"/>
+          </marker>
+          <marker id="arrO" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#EA580C"/>
+          </marker>
+        </defs>
+
+        <!-- Column 1: Input & OCR -->
+        <rect x="10" y="24" width="170" height="82" rx="10" fill="#0B1F4B"/>
+        <text x="95" y="52" fill="#FDBA74" font-size="11" font-weight="700" text-anchor="middle">ĐẦU VÀO THI ĐẤU</text>
+        <text x="95" y="72" fill="#FFFFFF" font-size="13.5" font-weight="800" text-anchor="middle">Ảnh màn hình BTC</text>
+        <text x="95" y="92" fill="#CBD5E1" font-size="11" text-anchor="middle">Ctrl+V · Resize ≤1280px</text>
+
+        <rect x="10" y="138" width="170" height="92" rx="10" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="95" y="162" fill="#1E40AF" font-size="11" font-weight="800" text-anchor="middle">NATIVE VLM OCR (+0B)</text>
+        <text x="95" y="182" fill="#0F172A" font-size="13" font-weight="800" text-anchor="middle">Qwen3.5-4B (vLLM)</text>
+        <text x="95" y="200" fill="#475569" font-size="10.8" text-anchor="middle">Non-thinking (~2–4s)</text>
+        <text x="95" y="216" fill="#475569" font-size="10.8" text-anchor="middle">Giữ ký hiệu &amp; thẻ [HÌNH:...]</text>
+
+        <rect x="10" y="262" width="170" height="108" rx="10" fill="#FFF7ED" stroke="#F97316" stroke-width="2"/>
+        <text x="95" y="286" fill="#9A3412" font-size="11" font-weight="800" text-anchor="middle">PARSER &amp; ROUTER (0B)</text>
+        <text x="95" y="306" fill="#0F172A" font-size="12.2" font-weight="700" text-anchor="middle">Chuẩn hóa dấu OCR</text>
+        <text x="95" y="323" fill="#475569" font-size="10.8" text-anchor="middle">Nhận diện nhãn BTC:</text>
+        <text x="95" y="339" fill="#475569" font-size="10.5" text-anchor="middle">single / multi / true_false</text>
+        <text x="95" y="355" fill="#C2410C" font-size="10.8" font-weight="700" text-anchor="middle">+ Phát hiện bài tính toán</text>
+
+        <line x1="95" y1="106" x2="95" y2="136" stroke="#1D4ED8" stroke-width="2" marker-end="url(#arrB)"/>
+        <line x1="95" y1="230" x2="95" y2="260" stroke="#EA580C" stroke-width="2" marker-end="url(#arrO)"/>
+
+        <!-- Column 2: 3-Path Hybrid Retrieval -->
+        <rect x="220" y="14" width="235" height="366" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5,4"/>
+        <text x="337" y="36" fill="#0B1F4B" font-size="12" font-weight="800" text-anchor="middle">TRUY XUẤT LAI 3 LUỒNG + RERANK</text>
+
+        <rect x="236" y="50" width="203" height="68" rx="8" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.5"/>
+        <text x="337" y="72" fill="#1D4ED8" font-size="12" font-weight="800" text-anchor="middle">2a. Technical BM25 (0B)</text>
+        <text x="337" y="90" fill="#475569" font-size="10.5" text-anchor="middle">Giữ mã RS-485-IS, 10BASE-T,</text>
+        <text x="337" y="105" fill="#475569" font-size="10.5" text-anchor="middle">alias lỗi in + tách mệnh đề con</text>
+
+        <rect x="236" y="130" width="203" height="68" rx="8" fill="#FFFFFF" stroke="#3B82F6" stroke-width="1.5"/>
+        <text x="337" y="152" fill="#1D4ED8" font-size="12" font-weight="800" text-anchor="middle">2b. Dense Search (0.60B)</text>
+        <text x="337" y="170" fill="#475569" font-size="10.5" text-anchor="middle">Qwen3-Embedding-0.6B BF16</text>
+        <text x="337" y="185" fill="#475569" font-size="10.5" text-anchor="middle">NumPy L2-Cosine (&lt; 1 ms)</text>
+
+        <rect x="236" y="210" width="203" height="64" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.5"/>
+        <text x="337" y="232" fill="#15803D" font-size="12" font-weight="800" text-anchor="middle">2c. Structured DB (0B)</text>
+        <text x="337" y="250" fill="#475569" font-size="10.5" text-anchor="middle">38 Công thức + 38 Bảng chuẩn</text>
+        <text x="337" y="264" fill="#475569" font-size="10.5" text-anchor="middle">+ Chú thích tiêu đề cột bảng</text>
+
+        <rect x="236" y="290" width="203" height="76" rx="8" fill="#0B1F4B"/>
+        <text x="337" y="313" fill="#FDBA74" font-size="11.5" font-weight="800" text-anchor="middle">RRF + RERANKER (0.60B)</text>
+        <text x="337" y="331" fill="#FFFFFF" font-size="11.5" font-weight="700" text-anchor="middle">Qwen3-Reranker-0.6B</text>
+        <text x="337" y="348" fill="#CBD5E1" font-size="10.2" text-anchor="middle">Last-token lm_head (-7.4GB VRAM)</text>
+        <text x="337" y="361" fill="#86EFAC" font-size="10.2" font-weight="700" text-anchor="middle">MRR@1 = 1.0000 (10/10 BTC)</text>
+
+        <line x1="180" y1="316" x2="218" y2="316" stroke="#334155" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="180" y1="184" x2="234" y2="164" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#arrB)"/>
+
+        <!-- Column 3: Neuro-Symbolic 4 Branches -->
+        <rect x="492" y="14" width="338" height="366" rx="12" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+        <text x="661" y="37" fill="#0B1F4B" font-size="12.5" font-weight="800" text-anchor="middle">3. NEURO-SYMBOLIC SOLVER (Qwen3.5-4B BF16)</text>
+
+        <rect x="508" y="50" width="306" height="72" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.8"/>
+        <text x="661" y="70" fill="#15803D" font-size="12" font-weight="800" text-anchor="middle">Nhánh A: Tính toán (PoT + 0B Symbolic)</text>
+        <text x="661" y="88" fill="#334155" font-size="10.8" text-anchor="middle">Tiền kiểm chứng 0B (CRC, Bit-Stuffing, UART, Octal)</text>
+        <text x="661" y="105" fill="#334155" font-size="10.8" text-anchor="middle">+ n=3 Python Sandbox cô lập (OS SIGKILL 3s)</text>
+
+        <rect x="508" y="132" width="306" height="72" rx="8" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8"/>
+        <text x="661" y="152" fill="#1D4ED8" font-size="12" font-weight="800" text-anchor="middle">Nhánh B: Chọn nhiều đáp án (Decomposed)</text>
+        <text x="661" y="170" fill="#334155" font-size="10.8" text-anchor="middle">4 luồng song song kiểm chứng độc lập từng ý A/B/C/D</text>
+        <text x="661" y="187" fill="#334155" font-size="10.8" text-anchor="middle">+ Deep Thinking chỉ riêng ý bất đồng</text>
+
+        <rect x="508" y="214" width="306" height="66" rx="8" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.8"/>
+        <text x="661" y="234" fill="#C2410C" font-size="12" font-weight="800" text-anchor="middle">Nhánh C: Đúng/Sai &amp; Chọn 1 đáp án</text>
+        <text x="661" y="252" fill="#334155" font-size="10.8" text-anchor="middle">Claim-Falsification dò bẫy phạm vi + Self-Consistency n=3</text>
+        <text x="661" y="268" fill="#334155" font-size="10.8" text-anchor="middle">+ Đối chiếu chéo văn bản matched_option_text</text>
+
+        <rect x="508" y="290" width="306" height="76" rx="8" fill="#0B1F4B"/>
+        <text x="661" y="312" fill="#FDBA74" font-size="11.5" font-weight="800" text-anchor="middle">MULTIMODAL VISUAL-RAG (0B EXTRA)</text>
+        <text x="661" y="330" fill="#FFFFFF" font-size="11" text-anchor="middle">Gắn trực tiếp ảnh gốc khi phát hiện [HÌNH: ...]</text>
+        <text x="661" y="348" fill="#86EFAC" font-size="11" font-weight="700" text-anchor="middle">Đọc trực tiếp đồ thị, sơ đồ, giản đồ bit (17/18 PASS)</text>
+
+        <line x1="455" y1="200" x2="490" y2="200" stroke="#1D4ED8" stroke-width="2.2" marker-end="url(#arrB)"/>
+
+        <!-- Column 4: Confidence Gate & Output -->
+        <rect x="870" y="34" width="276" height="96" rx="10" fill="#FFF7ED" stroke="#EA580C" stroke-width="2"/>
+        <text x="1008" y="58" fill="#9A3412" font-size="12" font-weight="800" text-anchor="middle">4. CONFIDENCE GATE</text>
+        <text x="1008" y="78" fill="#0F172A" font-size="11.5" font-weight="700" text-anchor="middle">Đồng thuận Vòng 1 đạt ngưỡng?</text>
+        <text x="1008" y="96" fill="#475569" font-size="10.8" text-anchor="middle">• Đạt (100%): Chốt ngay trong 4–12s</text>
+        <text x="1008" y="114" fill="#475569" font-size="10.8" text-anchor="middle">• Bất đồng &amp; còn quỹ &lt;75s → Leo thang</text>
+
+        <rect x="870" y="160" width="276" height="80" rx="10" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8"/>
+        <text x="1008" y="183" fill="#0B1F4B" font-size="12" font-weight="800" text-anchor="middle">ADAPTIVE ESCALATION (VÒNG 2)</text>
+        <text x="1008" y="203" fill="#475569" font-size="11" text-anchor="middle">Mở rộng ngữ cảnh Top-18</text>
+        <text x="1008" y="221" fill="#475569" font-size="11" text-anchor="middle">+ Bật Deep Thinking xác minh lại</text>
+
+        <rect x="870" y="272" width="276" height="104" rx="10" fill="#052E16" stroke="#16A34A" stroke-width="2.2"/>
+        <text x="1008" y="298" fill="#86EFAC" font-size="12" font-weight="800" text-anchor="middle">ĐẦU RA ARENA UI (PORT 9011)</text>
+        <text x="1008" y="326" fill="#FFFFFF" font-size="22" font-weight="800" text-anchor="middle">ĐÁP ÁN · 🟢 CHỐT</text>
+        <text x="1008" y="350" fill="#DCFCE7" font-size="11" text-anchor="middle">API JSON đầy đủ giải thích + trích dẫn trang</text>
+        <text x="1008" y="366" fill="#86EFAC" font-size="10.5" text-anchor="middle">Toàn trình &lt; 90s/câu · 100% Offline</text>
+
+        <line x1="830" y1="82" x2="868" y2="82" stroke="#EA580C" stroke-width="2.2" marker-end="url(#arrO)"/>
+        <line x1="1008" y1="130" x2="1008" y2="158" stroke="#64748B" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="1008" y1="240" x2="1008" y2="270" stroke="#15803D" stroke-width="2.2" marker-end="url(#arrG)"/>
+        <path d="M 1146 82 L 1154 82 L 1154 324 L 1148 324" fill="none" stroke="#15803D" stroke-width="2" marker-end="url(#arrG)"/>
+      </svg>
+    </div>
+
+    <div class="grid-3">
+      <div class="card tint">
+        <div class="card-title">Hợp nhất VLM + LLM (0B phụ trội)</div>
+        <div style="font-size:13px;color:#334155;">Dùng duy nhất <code>Qwen3.5-4B</code> cho cả OCR màn hình lẫn giải RAG &amp; đọc sơ đồ — tránh lãng phí ngân sách 7B cho model OCR rời.</div>
+      </div>
+      <div class="card tint-orange">
+        <div class="card-title">Tách bạch Symbolic 0B &amp; Neural 4B</div>
+        <div style="font-size:13px;color:#334155;">Mọi phép chia CRC, nhồi bit, parity, bát phân và công thức vật lý được xử lý tất định bằng Python 0B, triệt tiêu lỗi tính nhẩm.</div>
+      </div>
+      <div class="card tint-green">
+        <div class="card-title">Chống treo &amp; Chống ảo giác tuyệt đối</div>
+        <div style="font-size:13px;color:#334155;">Subprocess sandbox dùng OS <code>SIGKILL</code> sau 3s; mọi kết luận bám sát nguyên văn giáo trình Hoàng Minh Sơn (2006).</div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 3 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 4: PARAM AUDIT & L40S HARDWARE ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">03 · Tuân thủ quy chế ≤ 7.0B &amp; Tối ưu phần cứng</div>
+      <h2>Kiểm toán Tham số Suy luận &amp; Phân bổ VRAM NVIDIA L40S 48GB</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="card">
+      <div class="card-title">Bảng Kiểm toán Tham số Tự động trực tiếp từ Header <code>*.safetensors</code> (<code>scripts/audit_params.py</code>) <span class="badge-sm green">COMPLIANT: PASS</span></div>
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Vai trò trong Pipeline Inference</th>
+            <th>Mô hình sử dụng</th>
+            <th class="ctr">Giấy phép</th>
+            <th class="ctr">Độ chính xác</th>
+            <th class="num">Số tham số chính xác</th>
+            <th class="ctr">Nguồn kiểm toán</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><b>LLM Suy luận + Native VLM OCR</b></td>
+            <td><code>Qwen/Qwen3.5-4B</code></td>
+            <td class="ctr">Apache 2.0</td>
+            <td class="ctr">Full BF16</td>
+            <td class="num"><b>4,659,865,088 (4.6599B)</b></td>
+            <td class="ctr"><code>local_safetensors</code></td>
+          </tr>
+          <tr>
+            <td><b>Embedding (Query Encoder)</b></td>
+            <td><code>Qwen/Qwen3-Embedding-0.6B</code></td>
+            <td class="ctr">Apache 2.0</td>
+            <td class="ctr">Full BF16</td>
+            <td class="num"><b>595,776,512 (0.5958B)</b></td>
+            <td class="ctr"><code>local_safetensors</code></td>
+          </tr>
+          <tr>
+            <td><b>Reranker (Cross-Encoder)</b></td>
+            <td><code>Qwen/Qwen3-Reranker-0.6B</code></td>
+            <td class="ctr">Apache 2.0</td>
+            <td class="ctr">Full BF16</td>
+            <td class="num"><b>595,776,512 (0.5958B)</b></td>
+            <td class="ctr"><code>local_safetensors</code></td>
+          </tr>
+          <tr>
+            <td><b>BM25 + Formula/Spec DB + Sandbox</b></td>
+            <td>Non-neural / Symbolic Engine</td>
+            <td class="ctr">Built-in</td>
+            <td class="ctr">Exact</td>
+            <td class="num"><b>0 (0.0000B)</b></td>
+            <td class="ctr"><code>symbolic</code></td>
+          </tr>
+          <tr class="total">
+            <td colspan="4">TỔNG TOÀN PIPELINE SUY LUẬN (GIỚI HẠN BTC: ≤ 7.0000B · DƯ AN TOÀN 1.1486B)</td>
+            <td class="num">5,851,418,112 (5.8514B)</td>
+            <td class="ctr">PASS ✓</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid-2" style="flex:1;">
+      <div class="card navy-top">
+        <div class="card-title">Đo đạc VRAM thực tế trên NVIDIA L40S (46,068 MiB)</div>
+        <div style="margin:10px 0 14px 0;">
+          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;">
+            <span><b>Đã cấp phát ổn định:</b> 34,796 MiB (75.5%)</span>
+            <span style="color:#15803D;font-weight:800;">Dư trống: 11,272 MiB (~11.0 GiB)</span>
+          </div>
+          <div style="height:28px;border-radius:8px;overflow:hidden;display:flex;border:1px solid #CBD5E1;">
+            <div style="width:20%;background:#1D4ED8;color:#FFF;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">Qwen3.5-4B (~8.7G)</div>
+            <div style="width:49.5%;background:#3B82F6;color:#FFF;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">KV Cache + CUDA Graph (vLLM 0.72)</div>
+            <div style="width:6%;background:#F97316;color:#FFF;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;">1.2B</div>
+            <div style="width:24.5%;background:#DCFCE7;color:#166534;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;">Dư 11.0 GiB</div>
+          </div>
+        </div>
+        <ul class="clean">
+          <li><b>Full BF16 không lượng tử hóa:</b> Giữ trọn độ chính xác toán học &amp; suy luận tiếng Việt của cả 3 mô hình.</li>
+          <li><b>Kiểm toán tự động khi khởi động:</b> <code>entrypoint.sh</code> bắt buộc chạy <code>audit_params.py</code> — thoát lỗi ngay nếu tổng &gt; 7.0B.</li>
+        </ul>
+      </div>
+
+      <div class="card orange-top">
+        <div class="card-title">4 Tối ưu Hạ tầng Sâu cho L40S 48GB</div>
+        <ul class="clean orange">
+          <li><b>Giảm 1.500× VRAM Reranker:</b> Chỉ chiếu <code>lm_head</code> tại hidden state token cuối <code>(B, 1, 151936)</code> (~4.8 MB thay vì 7.5 GB) → tiết kiệm <b>&gt; 7.4 GB VRAM</b>, tăng tốc rerank <b>3×</b>.</li>
+          <li><b>vLLM Prefix Caching + Batched Parallelism:</b> Chạy <code>n=3</code> luồng bỏ phiếu hoặc 4 luồng chọn nhiều đáp án trong cùng 1 lượt GPU.</li>
+          <li><b>CUDA Warmup lúc khởi động container:</b> Triệt tiêu độ trễ cold-start ở câu hỏi đầu tiên khi vào trận đấu.</li>
+          <li><b>100% Offline Enforcement:</b> Khóa cứng <code>HF_HUB_OFFLINE=1</code>, <code>TRANSFORMERS_OFFLINE=1</code>, đã kiểm chứng với Docker <code>--network none</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 4 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 5: OFFLINE KNOWLEDGE ENGINEERING ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">04 · Giai đoạn 1 — Tiền xử lý &amp; Làm giàu tri thức (0B lúc thi)</div>
+      <h2>Số hóa Cấu trúc 271 Trang Giáo trình &amp; Xây dựng 3 Lớp Tri thức</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-4">
+      <div class="stat-box">
+        <div class="big">271 / 271</div>
+        <div class="sub">Trang scan số hóa sạch<br><b>607.489</b> ký tự Markdown</div>
+      </div>
+      <div class="stat-box">
+        <div class="big blue">132 · 38 · 34</div>
+        <div class="sub"><b>132</b> mô tả hình vẽ · <b>38</b> trang bảng<br><b>34</b> trang công thức LaTeX</div>
+      </div>
+      <div class="stat-box">
+        <div class="big orange">315 / 808</div>
+        <div class="sub">Parent Sections / Child Chunks<br>Làm giàu từ khóa <b>701/808</b> (86.8%)</div>
+      </div>
+      <div class="stat-box">
+        <div class="big green">38 + 38</div>
+        <div class="sub"><b>38</b> công thức Python (AST-verified)<br><b>38</b> bảng thông số chuẩn hóa</div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="flex:1;">
+      <div class="card blue-top">
+        <div class="card-title">Pipeline Số hóa Chống Mất Dữ liệu Kỹ thuật</div>
+        <ul class="clean">
+          <li><b>Tiền xử lý ảnh scan (<code>01_render_pages.py</code>):</b> Render 220 DPI toàn bộ 271 trang; tự động phát hiện <b>28 trang mờ/nhạt mực</b> (như tr. 221) bằng phân vị độ sáng và tăng tương phản <b>Percentile Stretch + CLAHE + Unsharp Masking</b>.</li>
+          <li><b>VLM OCR chuẩn cấu trúc:</b> Giữ nguyên cây phân cấp <code>Chương → Mục → Tiểu mục</code>, số trang sách/PDF, mô tả chi tiết từng trường bit của khung PROFIBUS / CAN / Modbus / AS-i / INTERBUS / Ethernet.</li>
+          <li><b>Trung thực bản in gốc 2006:</b> Giữ đúng thông số bản in (kể cả lỗi in đặc thù như <code>PRFIBUS-PA</code>, <code>Mobus Plus</code>, <code>IEC 1158-2</code>) và ánh xạ bí danh chuẩn hóa trong Technical BM25.</li>
+        </ul>
+      </div>
+
+      <div class="card green-top">
+        <div class="card-title">Cấu trúc Chỉ mục &amp; Khắc phục Điểm mù Mục Dài</div>
+        <ul class="clean green">
+          <li><b>Bảo toàn đầy đủ chunk con cho 29 mục dài (&gt; 4.200 ký tự):</b> Với mục ngắn (≤ 4.200 ký tự) gộp trọn Parent Section để giữ đủ ngữ cảnh; với 29 mục dài (như DeviceNet, PROFIBUS-DP) giữ nguyên nhiều sibling child chunks để không bao giờ bị cắt mất đoạn cuối.</li>
+          <li><b><code>formula_bank.json</code> (38 công thức):</b> Lưu đầy đủ hằng số sách (ε = 2,3; k = 0,67; c = 3·10<sup>8</sup> m/s; Hamming, Nyquist, Shannon, CRC, chu kỳ AS-i, BEB Ethernet…) kèm biểu thức Python kiểm chứng.</li>
+          <li><b><code>spec_tables.json</code> (38 chuẩn):</b> Tra cứu trực tiếp thông số tốc độ, chiều dài cáp, số trạm, topology, mã hóa đường truyền (0B, &lt; 1 ms).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 5 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 6: INNOVATION 1 - MULTIMODAL & RETRIEVAL ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">05 · Điểm sáng tạo #1 — Đa phương thức &amp; Truy xuất thông minh</div>
+      <h2>Native VLM-RAG, Chú thích Cột Bảng &amp; Kiểm chứng Độc lập Từng Ý</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="card">
+      <div class="card-title">Thực nghiệm Đối đầu OCR &amp; Đọc Hình vẽ Trực tiếp trên NVIDIA L40S 48GB</div>
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Giải pháp OCR / Đọc Ảnh Câu hỏi</th>
+            <th class="ctr">Khớp văn bản &amp; ký hiệu toán (<code>ε, μs, v², √v</code>)</th>
+            <th class="ctr">Đọc sơ đồ mạng, đồ thị 5 đường cong, giản đồ bit</th>
+            <th class="ctr">Tham số cộng thêm</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>EasyOCR (vi + en)</code></td>
+            <td class="ctr">68.8% <i>(hỏng <code>ε→€</code>, <code>μs→Hs</code>, <code>√v→Vv</code>)</i></td>
+            <td class="ctr" style="color:#B91C1C;font-weight:700;">✗ Không đọc được hình vẽ</td>
+            <td class="ctr">+0.03B</td>
+          </tr>
+          <tr>
+            <td><code>PaddleOCR (PP-OCRv5)</code></td>
+            <td class="ctr">77.2% <i>(mất nhiều dấu tiếng Việt)</i></td>
+            <td class="ctr" style="color:#B91C1C;font-weight:700;">✗ Không đọc được hình vẽ</td>
+            <td class="ctr">+0.02B</td>
+          </tr>
+          <tr class="total">
+            <td><b>Qwen/Qwen3.5-4B Native VLM-RAG (Giải pháp của đội)</b></td>
+            <td class="ctr"><b>100.0% (2–4s/ảnh · giữ chuẩn ký hiệu toán)</b></td>
+            <td class="ctr"><b>✓ 17 / 18 (94.4%) · Bộ mới 10 / 10 (100%)</b></td>
+            <td class="ctr"><b>+0.00B</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid-3" style="flex:1;">
+      <div class="card blue-top">
+        <div class="card-title">1. Chú thích Cột Bảng (0B)</div>
+        <ul class="clean">
+          <li>Hàm <code>_annotate_markdown_tables</code> tự động gắn tên cột vào từng ô của bảng Markdown đa cột (trước khi đưa vào LLM).</li>
+          <li>Ví dụ Bảng 5.1: <code>| 5 | Báo động | X | 0 | X |</code> → <code>PLC yêu cầu=X | PLC đáp ứng=0 | Khối chức năng=X</code> → <b>hết hoàn toàn lỗi nhìn lệch cột!</b></li>
+        </ul>
+      </div>
+      <div class="card orange-top">
+        <div class="card-title">2. Chọn nhiều đáp án song song</div>
+        <ul class="clean orange">
+          <li><b>Decomposed Parallel Verification:</b> Chạy <b>4 luồng song song độc lập</b> đánh giá từng phương án A, B, C, D với ngữ cảnh riêng + tách mệnh đề con BM25 cho ý ghép <i>"X và Y"</i>.</li>
+          <li>Chỉ kích hoạt Deep Thinking cho <b>riêng phương án phân vân</b> (1/3 hoặc 2/3 phiếu), tiết kiệm 3× thời gian.</li>
+        </ul>
+      </div>
+      <div class="card green-top">
+        <div class="card-title">3. Chuẩn hóa OCR Hậu kỳ (0B)</div>
+        <ul class="clean green">
+          <li>Bộ <code>_sanitize_ocr_vietnamese</code> tự động sửa các lỗi dấu chữ nhỏ đặc thù khi VLM đọc ảnh chụp màn hình: <code>1 parity là P → 1 parity lẻ P</code>, <code>tài đơn vị → tải đơn vị</code>, <code>bit lảnh → bit lặng</code>.</li>
+          <li>Giữ nguyên 100% ngữ pháp tiếng Việt hợp lệ như <i>"bit parity là gì"</i>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 6 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 7: INNOVATION 2 - NEURO-SYMBOLIC & SANDBOX ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">06 · Điểm sáng tạo #2 — Suy luận Toán học &amp; Độ tin cậy Tuyệt đối</div>
+      <h2>Tiền kiểm chứng Biểu tượng 0B &amp; Isolated Python Sandbox (OS SIGKILL)</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-2-wide" style="flex:1;">
+      <div class="card navy-top" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div class="card-title">Lớp 1: Tiền kiểm chứng Biểu tượng 0B (<code>_auto_symbolic_precheck</code>, &lt; 0.001s)</div>
+          <ul class="clean">
+            <li><b>Chia đa thức CRC (<code>crc_remainder(I, G)</code>):</b> Tự nhận diện chuỗi nguồn <code>I</code> và đa thức sinh <code>G</code> (dạng nhị phân hoặc <code>x⁴ + x + 1</code>) → tính chính xác phần dư <code>R</code> và khung gửi <code>D = P + R</code> trong &lt; 1 ms (kéo tốc độ CRC từ <b>85s → ~14s</b>, chính xác <b>100%</b>).</li>
+            <li><b>Bất biến toán học Nhồi bit (<code>bit_stuff</code>):</b> Giải nhồi ngược từng phương án A/B/C/D để phát hiện phương án vi phạm quy tắc <i>n bit '1' liên tiếp</i> hoặc sai số đếm bit nhồi — tự khôi phục đúng đáp án ngay cả khi ảnh chụp làm OCR lệch 1 bit!</li>
+            <li><b>Parity UART &amp; Đa thức Bát phân:</b> Tự đếm bit <code>'1'</code> cho Parity chẵn/lẻ và chuyển đổi bát phân <code>{253}₈ → {10101011}₂ → x⁷ + x⁵ + x³ + x + 1</code> (kéo thời gian từ <b>82.7s → 10.1s</b>).</li>
+          </ul>
+        </div>
+        <div class="code-dark" style="margin-top:10px;"><span class="kw">[Kiểm chứng CRC chuẩn xác — 0B Python Sandbox]</span>
+I = 1101001 (7 bit), G = 10011 (bậc n = 4)
+<span class="ok">Phần dư R = 0101 (4 bit) | Dãy bit gửi đi D = 11010010101</span>
+<span class="hl">→ Không tốn bước chia tay LLM · Loại trừ 100% lỗi cắt cụt token!</span></div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card orange-top" style="flex:1;">
+          <div class="card-title">Lớp 2: Isolated Subprocess Python Sandbox (0B)</div>
+          <ul class="clean orange">
+            <li><b>Multi-Script Self-Consistency:</b> Sinh song song <code>n=3</code> script Python độc lập trong 1 lượt GPU → so chéo kết quả để loại bỏ lỗi lập công thức nhất thời.</li>
+            <li><b>An toàn &amp; Chống treo 100%:</b> Kiểm tra AST (chặn <code>os/sys/open/socket</code>), thực thi trong <b>tiến trình con cô lập (<code>subprocess.run</code>)</b> với ngắt cưỡng bức <b>OS <code>SIGKILL</code> sau 3 giây</b> — loại bỏ hoàn toàn deadlock <code>while True</code> làm treo server!</li>
+          </ul>
+        </div>
+        <div class="card green-top" style="flex:1;">
+          <div class="card-title">Lớp 3: Đối chiếu Chéo Chữ cái &amp; Giá trị</div>
+          <ul class="clean green">
+            <li>Bắt buộc LLM xuất <code>matched_option_text</code> trước chữ cái <code>answers</code>; hàm hậu kiểm Python so khớp phần thân nội dung với 4 phương án A/B/C/D để <b>tự sửa lỗi gõ nhầm chữ cái</b>.</li>
+            <li>Hiệu quả thực tế trên <b>260 câu tính toán mới</b> (ảnh chụp màn hình): đạt <b>257 / 260 (98.85%)</b>!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 7 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 8: SPEED & ADAPTIVE ESCALATION ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">07 · Tối ưu hiệu năng đối kháng (&lt; 90 giây/câu)</div>
+      <h2>Chiến lược Tốc độ Hai Tầng &amp; Cơ chế Tự Leo thang Tin cậy</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-2" style="flex:1;">
+      <div class="card navy-top">
+        <div class="card-title">Thời gian Phản hồi Thực tế trên L40S (Trọn gói Ảnh → OCR → Giải)</div>
+        <div style="font-size:12.5px;color:#475569;margin-bottom:14px;">Đo trên toàn bộ 1.000 ảnh chụp màn hình thật (giới hạn thi đấu của BTC: <b>90.0 giây/câu</b>):</div>
+
+        <div class="bar-row">
+          <div><b>10 câu mẫu BTC</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:13%;background:#16A34A;"></div></div>
+          <div class="bar-val" style="color:#15803D;">~5.9s</div>
+        </div>
+        <div class="bar-row">
+          <div><b>Lý thuyết (Chọn 1)</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:17%;background:#22C55E;"></div></div>
+          <div class="bar-val" style="color:#15803D;">7.6s</div>
+        </div>
+        <div class="bar-row">
+          <div><b>Đúng / Sai (True/False)</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:21%;background:#2563EB;"></div></div>
+          <div class="bar-val" style="color:#1D4ED8;">9.4s</div>
+        </div>
+        <div class="bar-row">
+          <div><b>Bộ 150 câu (TB chung)</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:23%;background:#3B82F6;"></div></div>
+          <div class="bar-val" style="color:#1D4ED8;">10.3s</div>
+        </div>
+        <div class="bar-row">
+          <div><b>Hình vẽ cắt sách mới (10)</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:37%;background:#F97316;"></div></div>
+          <div class="bar-val" style="color:#C2410C;">16.7s</div>
+        </div>
+        <div class="bar-row">
+          <div><b>Trung bình 450 câu mới</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:40%;background:#0B1F4B;"></div></div>
+          <div class="bar-val">18.2s</div>
+        </div>
+        <div class="bar-row" style="margin-top:12px;">
+          <div style="color:#B91C1C;"><b>Giới hạn tối đa BTC</b></div>
+          <div class="bar-track"><div class="bar-fill" style="width:100%;background:#FCA5A5;"></div></div>
+          <div class="bar-val" style="color:#B91C1C;">90.0s</div>
+        </div>
+
+        <div class="card tint-green" style="margin-top:14px;padding:10px 14px;font-size:13px;">
+          <b>Lợi thế đối kháng:</b> Các câu lý thuyết, Đúng/Sai và CRC/bát phân đều chốt kết quả trong <b>5–14 giây</b> (nhanh gấp <b>6–15×</b> so với giới hạn 90s) để đội giơ tay giành quyền trả lời ngay!
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card blue-top" style="flex:1;">
+          <div class="card-title">Vòng 1 — Fast Path (Chế độ Tốc độ Đối kháng)</div>
+          <ul class="clean">
+            <li><b>Resize ảnh thông minh (≤ 1280px):</b> Giảm 40% token ảnh đầu vào mà giữ nguyên 100% độ nét chữ &amp; đồ thị → OCR chỉ <b>2–4s</b>.</li>
+            <li><b>Batched Self-Consistency <code>n=3</code> (Non-thinking):</b> 3 luồng chạy song song trên GPU L40S tốn thời gian xấp xỉ 1 luồng (~2.5–5s).</li>
+            <li>Khi 3/3 đồng thuận → trả kết quả ngay với tín hiệu <b>🟢 CHỐT</b>.</li>
+          </ul>
+        </div>
+        <div class="card orange-top" style="flex:1;">
+          <div class="card-title">Vòng 2 — Adaptive Escalation (Bảo vệ Điểm số)</div>
+          <ul class="clean orange">
+            <li>Chỉ kích hoạt khi vòng 1 <b>bất đồng phiếu</b> (hoặc báo thiếu ngữ cảnh) và còn dư ngân sách thời gian (&lt; 75s).</li>
+            <li>Tự động mở rộng cửa sổ ngữ cảnh lên <b>Top-18</b> và bật <b>Deep Thinking</b> để suy luận sâu từng vế câu hỏi, bảo đảm câu khó không bị mất điểm oan vì vội vàng.</li>
+            <li>Bỏ qua các luồng cắt cụt (truncated) để đáp án lỗi không bao giờ lấn át phiếu hợp lệ.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 8 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 9: 1,000-SCREENSHOT BENCHMARK RESULTS ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">08 · Kết quả thực nghiệm quy mô lớn trên phần cứng thật</div>
+      <h2>Kiểm chứng End-to-End 1.000 Ảnh Chụp Màn hình trên NVIDIA L40S 48GB</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-4">
+      <div class="stat-box" style="border-top:4px solid #16A34A;">
+        <div class="big green">10 / 10 (100%)</div>
+        <div class="sub">Câu hỏi mẫu chính thức BTC<br><b>MRR@1 = 1.0000</b></div>
+      </div>
+      <div class="stat-box" style="border-top:4px solid #1D4ED8;">
+        <div class="big blue">10 / 10 (100%)</div>
+        <div class="sub">Ảnh hình vẽ cắt sách mới<br>(Tổng <b>17/18 = 94.4%</b>)</div>
+      </div>
+      <div class="stat-box" style="border-top:4px solid #F97316;">
+        <div class="big orange">98.85%</div>
+        <div class="sub"><b>257 / 260</b> câu tính toán mới<br>(Bộ 450: <b>149/150 = 99.33%</b>)</div>
+      </div>
+      <div class="stat-box" style="border-top:4px solid #0B1F4B;">
+        <div class="big">931 / 1.000</div>
+        <div class="sub">Tổng chiến dịch <b>1.000 ảnh</b><br>(<b>93.10%</b> · <b>0</b> lỗi treo/sập)</div>
+      </div>
+    </div>
+
+    <div class="grid-2-wide" style="flex:1;grid-template-columns:1.58fr 1fr;">
+      <div class="card" style="padding:13px 15px;">
+        <div class="card-title" style="margin-bottom:7px;font-size:14.5px;">Chi tiết Kết quả từng Tập Kiểm thử (Ảnh chụp màn hình → VLM OCR → Agent)</div>
+        <table class="tbl compact">
+          <thead>
+            <tr>
+              <th>Tập dữ liệu kiểm thử trên L40S 48GB</th>
+              <th class="ctr">Số đúng / Tổng</th>
+              <th class="ctr">Độ chính xác</th>
+              <th>Ghi chú thực nghiệm</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>10 câu hỏi mẫu chính thức BTC</b></td>
+              <td class="ctr"><b>10 / 10</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">100.0%</td>
+              <td>Đủ cả 4 dạng (Single, Multi, Calc, T/F)</td>
+            </tr>
+            <tr>
+              <td><b>Bộ 50 ảnh chuẩn đầu</b></td>
+              <td class="ctr"><b>50 / 50</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">100.0%</td>
+              <td>Gồm 10 BTC + 40 câu đa dạng &amp; 3 sơ đồ</td>
+            </tr>
+            <tr>
+              <td><b>Bộ 150 ảnh tổng hợp</b></td>
+              <td class="ctr"><b>146 / 150</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">97.33%</td>
+              <td>Theory 40/40 (100%), T/F 27/27 (100%)</td>
+            </tr>
+            <tr>
+              <td><b>10 hình vẽ cắt trực tiếp sách mới</b></td>
+              <td class="ctr"><b>10 / 10</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">100.0%</td>
+              <td>Đã xóa sạch tên hình &amp; chú thích sách</td>
+            </tr>
+            <tr>
+              <td><b>260 câu tính toán mới (400 + 450)</b></td>
+              <td class="ctr"><b>257 / 260</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">98.85%</td>
+              <td>CRC, UART, CAN, Modbus, cáp, Octal</td>
+            </tr>
+            <tr>
+              <td><b>222 câu lý thuyết mới (400 + 450)</b></td>
+              <td class="ctr"><b>221 / 222</b></td>
+              <td class="ctr" style="color:#15803D;font-weight:800;">99.55%</td>
+              <td>1 câu sai do typo đề tự sinh (100% đề sạch)</td>
+            </tr>
+            <tr>
+              <td><b>200 câu Đúng / Sai (400 + 450)</b></td>
+              <td class="ctr"><b>191 / 200</b></td>
+              <td class="ctr" style="color:#1D4ED8;font-weight:800;">95.50%</td>
+              <td>Bắt chặt bẫy thông số lệch sách 2006</td>
+            </tr>
+            <tr class="total">
+              <td><b>TỔNG CHIẾN DỊCH 1.000 ẢNH ĐỘC LẬP</b></td>
+              <td class="ctr"><b>931 / 1.000</b></td>
+              <td class="ctr"><b>93.10%</b></td>
+              <td>0 lỗi hệ thống · 13/13 pytest PASS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card tint">
+        <div class="card-title">Phân tích Sâu Chất lượng &amp; Độ tin cậy</div>
+        <ul class="clean">
+          <li><b>Truy xuất hạng #1 tuyệt đối:</b> Trên 10 câu BTC, Hybrid + Reranker đạt <b>10/10 ở vị trí #1</b> (<code>MRR@1 = 1.0000</code>, điểm Reranker <code>0.9976–1.0000</code>).</li>
+          <li><b>Khả năng chống bịa thông tin vượt trội:</b> Trong nhóm câu tổng hợp tự sinh, hệ thống chủ động từ chối các chi tiết không có trong bản in 2006 (ví dụ phân biệt <code>10BASE2 = 200m</code> theo Bảng 4.10 sách 2006 với chuẩn IEEE 185m; <code>Cat 3 = 12 Mbit/s</code>).</li>
+          <li><b>Độ ổn định sản xuất:</b> Suốt 1.000 lượt chạy liên tục trên L40S, <b>0 lần tràn VRAM</b>, <b>0 lần treo sandbox</b>, <b>0 lỗi HTTP 500</b>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 9 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 10: ARENA UI & DEPLOYMENT ==================== -->
+<section class="slide">
+  <div class="s-header">
+    <div>
+      <div class="tag">09 · Giao diện thi đấu &amp; Đóng gói triển khai hạ tầng BTC</div>
+      <h2>Giao diện Arena UI Tối giản (1 Tab) &amp; Docker Compose Cô lập Port 9011</h2>
+    </div>
+    <div class="brand"><b>PKA AI4fun</b><br>ĐH Phenikaa · Port 9011</div>
+  </div>
+  <div class="s-body">
+    <div class="grid-2-wide" style="flex:1;">
+      <div class="card navy-top" style="display:flex;flex-direction:column;justify-content:space-between;">
+        <div>
+          <div class="card-title">Giao diện Thi đấu 1 Tab Chia sẻ Màn hình (Không CDN, 100% Offline)</div>
+          <div class="ui-mock">
+            <div class="ui-mock-top"><span class="ui-pill">vLLM Online</span></div>
+            <div class="ui-mock-grid">
+              <div class="ui-panel">
+                <div class="ui-drop">Khung dán ảnh lớn (Win+Shift+S → Ctrl+V bất kỳ đâu · Preview 220px)</div>
+                <div class="ui-ta">Câu 4. (Chọn 1 đáp án) Một tuyến cáp truyền thông công nghiệp dùng cáp cách điện Polyethylen (ε = 2,3) có chiều dài l = 600 m, tốc độ truyền bit v = 500 kbit/s...<br>A. 1,5 (TS = 3 μs và TB = 2 μs) &nbsp; B. 0,5 &nbsp; C. 3,0 &nbsp; D. 0,15</div>
+                <div class="ui-btn-row">
+                  <span class="ui-btn-blue">Giải ngay (Ctrl+Enter)</span>
+                  <span class="ui-btn-sec">Loại: Tự động ▾</span>
+                  <span style="color:#93A7CC;">☑ Tự động giải</span>
+                  <span style="color:#F59E0B;font-weight:800;">5.8s / 90s</span>
+                  <span class="ui-btn-sec" style="margin-left:auto;">Xóa (Esc)</span>
+                </div>
+                <div class="ui-scratch">1011111011111 &nbsp;&nbsp;← Ô ghi nháp tạm (không bị xóa khi OCR xong)</div>
+              </div>
+              <div class="ui-panel">
+                <div style="font-size:10px;color:#93A7CC;text-transform:uppercase;margin-bottom:6px;">ĐÁP ÁN</div>
+                <div class="ui-ans">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-size:28px;font-weight:800;color:#86EFAC;">A</span>
+                    <span class="ui-pill">🟢 CHỐT</span>
+                  </div>
+                  <div style="font-size:10.5px;color:#DCFCE7;margin-top:6px;">A. 1,5 (TS = 3 μs và TB = 2 μs)</div>
+                  <div style="margin-top:8px;display:flex;gap:5px;font-size:9.5px;color:#93A7CC;">
+                    <span style="background:#18243D;padding:2px 6px;border-radius:99px;">Tin cậy: 100%</span>
+                    <span style="background:#18243D;padding:2px 6px;border-radius:99px;">3.2s / 90s</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="clean" style="margin-top:10px;">
+          <li><b>Bố cục 2.15 : 1 tối ưu đọc nhanh:</b> Khung câu hỏi &amp; ảnh lớn dễ rà soát; thẻ Đáp án gọn hiển thị thẳng chữ cái + <b>🟢 CHỐT</b>.</li>
+          <li><b>Ô ghi nháp tạm phía dưới:</b> Cho phép gõ sẵn chuỗi bit dài trong 2–4s chờ OCR để dán đối chiếu tức thì.</li>
+        </ul>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card green-top" style="flex:1;">
+          <div class="card-title">Cam kết Cô lập Hạ tầng &amp; Cổng trên Server BTC</div>
+          <ul class="clean green">
+            <li><b>Image Public đầy đủ offline:</b> <code>kttt294/ai4i-rag-team-9011:v9</code> (<code>~12.4 GB</code>, chứa trọn 3 model ≤ 7B, index, mã nguồn &amp; UI).</li>
+            <li><b>Mở duy nhất 01 cổng đội:</b> <code>9011:9011</code> (tránh tuyệt đối các cổng phổ biến 80/3000/5000/8000/8080 khi dùng chung server BTC).</li>
+            <li><b>Service <code>vllm</code> hoàn toàn nội bộ:</b> Container <code>ai4i-vllm-team-9011</code> chỉ giao tiếp qua mạng Docker nội bộ <code>http://vllm:8000/v1</code>, không expose ra host.</li>
+            <li><b>Không cần file <code>.env</code>:</b> Toàn bộ cấu hình offline gắn sẵn trong <code>docker-compose.yml</code>.</li>
+          </ul>
+        </div>
+        <div class="card blue-top">
+          <div class="card-title">Hướng dẫn Triển khai 1 Lệnh cho BTC</div>
+          <div class="code-dark"><span class="kw">docker compose pull &amp;&amp; docker compose up -d</span>
+
+<span class="ok">• Giao diện UI (1 tab):</span>  http://&lt;IP_SERVER_BTC&gt;:9011/
+<span class="ok">• Kiểm toán ≤ 7B:</span>       http://&lt;IP_SERVER_BTC&gt;:9011/health
+<span class="hl">• REST API tích hợp:</span>    POST /api/ask · /api/ocr · /predict</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="s-footer">
+    <span><b>PKA AI4fun</b> · Trường CNTT — Đại học Phenikaa</span>
+    <span>AI4Industry Challenge 2026 · Slide 10 / 11</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 11: SUMMARY & THANK YOU ==================== -->
+<section class="slide cover">
+  <div class="cover-top">
+    <div class="pill-dark">Tổng kết &amp; Thông tin Bàn giao · AI4Industry Challenge 2026</div>
+    <div class="pill-port">Sẵn sàng Thi đấu · Port 9011</div>
+  </div>
+
+  <div class="cover-main" style="grid-template-columns: 1.35fr 1fr;">
+    <div>
+      <div class="cover-title" style="font-size:36px;">
+        Trân trọng Cảm ơn<br>
+        <span>Ban Tổ chức &amp; Hội đồng Giám khảo!</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px;">
+        <div class="cover-kpi">
+          <div class="val green">Tuân thủ Tuyệt đối</div>
+          <div class="lbl"><b>5.8514B ≤ 7.0B</b> · 100% Apache 2.0 · 100% Offline Docker <code>--network none</code></div>
+        </div>
+        <div class="cover-kpi">
+          <div class="val orange">Sáng tạo Thực chất</div>
+          <div class="lbl">Native VLM-RAG (+0B) · Bất biến biểu tượng 0B · Isolated <code>SIGKILL</code> Sandbox</div>
+        </div>
+        <div class="cover-kpi">
+          <div class="val">Hiệu năng Vượt trội</div>
+          <div class="lbl"><b>10/10 BTC (5.9s)</b> · <b>10/10 hình vẽ mới</b> · <b>98.85% tính toán</b> · 0 lỗi trên 1.000 ảnh</div>
+        </div>
+        <div class="cover-kpi">
+          <div class="val green">Triển khai 1 Lệnh</div>
+          <div class="lbl"><code>docker compose up -d</code> · Mở duy nhất cổng <b>9011</b> · UI 1 tab tối giản</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="team-card">
+      <div class="team-name">Đội PKA AI4fun</div>
+      <div class="team-org">Trường Công nghệ Thông tin — Đại học Phenikaa</div>
+      <ul class="member-list">
+        <li>Kiều Thị Thu Trang</li>
+        <li>Trần Minh Đạt</li>
+        <li>Nguyễn Thanh Huệ</li>
+        <li>Dương Thế Phúc</li>
+        <li>Vũ Quốc Việt</li>
+      </ul>
+      <div class="contact-box">
+        <div><b>Điện thoại:</b> 0879431486</div>
+        <div><b>Email:</b> kieuthutrang2904@gmail.com</div>
+        <div><b>GitHub:</b> github.com/kttt294/rag-haui</div>
+        <div><b>Docker Hub:</b> kttt294/ai4i-rag-team-9011:v9</div>
+        <div><b>Địa chỉ UI thi đấu:</b> http://&lt;IP_SERVER_BTC&gt;:9011/</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#94A3B8;border-top:1px solid rgba(148,163,184,0.22);padding-top:12px;">
+    <span>AI4Industry Challenge 2026 — Đại học Công nghiệp Hà Nội (HaUI)</span>
+    <span>PKA AI4fun · Trường CNTT — Đại học Phenikaa · Slide 11 / 11</span>
+  </div>
+</section>
+
+</body>
+</html>
