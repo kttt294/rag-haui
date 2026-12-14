@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import re
 import time
 from collections import Counter
@@ -493,20 +494,50 @@ def _auto_symbolic_precheck(pq: ParsedQuestion) -> tuple[list[str], str | None, 
                 code_prev = f"stuffed, cnt = bit_stuff('{src_bits}', {n_ones})\nprint(stuffed, cnt)"
                 out_prev = f"stuffed={stuffed}, cnt={cnt}"
 
-    # 3. Deterministic UART Parity Bit Count (0B)
-    if "parity" in q_low:
+    # 3. Deterministic UART Parity + Transmission Time Fast Path (0B)
+    if "parity" in q_low or "uart" in q_low:
+        uart_lines: list[str] = []
+        uart_complete = False
         m_byte = re.search(r"\b([01]{7,8})\b", q)
         if m_byte:
             bstr = m_byte.group(1)
             ones = bstr.count("1")
             even_p = ones % 2
             odd_p = 1 - even_p
-            reports.append(
-                f"[Kiểm chứng Parity UART (0B Python Sandbox)]\n"
-                f"Byte dữ liệu = {bstr} có đúng {ones} bit '1':\n"
-                f"- Nếu đề ghi Parity CHẴN (Even): P = {even_p} (tổng {ones + even_p} bit '1' là số chẵn)\n"
-                f"- Nếu đề ghi Parity LẺ (Odd): P = {odd_p} (tổng {ones + odd_p} bit '1' là số lẻ)"
+            uart_lines.append(
+                f"Byte dữ liệu = {bstr} có đúng {ones} bit '1': "
+                f"Parity CHẴN (Even): P = {even_p}; Parity LẺ (Odd): P = {odd_p}."
             )
+            if "parity lẻ" in q_low:
+                uart_lines.append(f"=> Đề yêu cầu Parity LẺ: BẮT BUỘC P = {odd_p}.")
+            elif "parity chẵn" in q_low:
+                uart_lines.append(f"=> Đề yêu cầu Parity CHẴN: BẮT BUỘC P = {even_p}.")
+        # Optional exact UART transmission time when N chars, frame bits, and bitrate are explicit
+        m_chars = re.search(r"(\d+)\s*ký\s*tự", q_low)
+        m_fbits = re.search(r"khung\s*(\d+)\s*bit", q_low)
+        m_bps = re.search(r"(\d+(?:[.,]\d+)?)\s*(kbit/s|mbit/s|bit/s|bps|kbps|mbps)", q_low)
+        if "uart" in q_low and m_chars and m_fbits and m_bps:
+            n_ch = int(m_chars.group(1))
+            f_bits = int(m_fbits.group(1))
+            v_val = float(m_bps.group(1).replace(",", "."))
+            unit = m_bps.group(2)
+            v_bps = v_val * (1e6 if "m" in unit else (1e3 if "k" in unit else 1.0))
+            if v_bps > 0 and 7 <= f_bits <= 13:
+                t_sec = (n_ch * f_bits) / v_bps
+                t_ms = t_sec * 1e3
+                t_us = t_sec * 1e6
+                uart_lines.append(
+                    f"Thời gian truyền UART: {n_ch} ký tự × {f_bits} bit / {v_bps:g} bit/s = {t_sec:.6f} s = {t_ms:.2f} ms ({t_us:.2f} μs)."
+                )
+                if m_byte and ("parity lẻ" in q_low or "parity chẵn" in q_low):
+                    uart_complete = True
+                    if code_prev is None:
+                        code_prev = f"t_ms = ({n_ch} * {f_bits}) / {v_bps:g} * 1e3\nprint(round(t_ms, 2))"
+                        out_prev = f"t_ms={t_ms:.2f} ms, byte={m_byte.group(1)}"
+        if uart_lines:
+            reports.append("[Kiểm chứng UART chuẩn xác (0B Python Sandbox)]\n" + "\n".join(uart_lines))
+            if uart_complete:
+                skip_codegen = True
 
     # 4. Deterministic Octal -> Binary & Polynomial Conversion (0B, e.g. CRC generator G = {253})
     if "bát phân" in q_low or "octal" in q_low:
@@ -538,6 +569,122 @@ def _auto_symbolic_precheck(pq: ParsedQuestion) -> tuple[list[str], str | None, 
                 code_prev = f"b = bin(int('{oct_str}', 8))[2:]\nprint(b)"
                 out_prev = f"oct={oct_str}, bin={bin_str}, poly={poly_str}"
             skip_codegen = True
+
+    # 5. Deterministic Cable Propagation Delay TS, Bit Period TB, Ratio TS/TB (0B, e.g. BTC Sample Q4)
+    if re.search(r"lan\s*truyền|t_s|t_b|\bts\b|\btb\b|polyethylen|ε\s*=|epsilon", q_low):
+        m_len = re.search(r"(?:chiều\s*dài(?:\s*l)?|(?:\bl)\s*=)\s*=?\s*(\d+(?:[.,]\d+)?)\s*(km|m)\b", q_low)
+        m_v = re.search(r"(?:tốc\s*độ(?:\s*truyền)?(?:\s*bit)?(?:\s*v)?|(?:\bv)\s*=)\s*=?\s*(\d+(?:[.,]\d+)?)\s*(gbit/s|mbit/s|kbit/s|bit/s|bps|kbps|mbps)", q_low)
+        m_eps = re.search(r"(?:ε|epsilon)\s*=\s*(\d+(?:[.,]\d+)?)", q_low)
+        m_k = re.search(r"\bk\s*=\s*(0[.,]\d+)", q_low)
+        m_bpsym = re.search(r"mỗi\s*nhịp\s*truyền\s*(\d+)\s*bit", q_low)
+        bits_per_sym = int(m_bpsym.group(1)) if m_bpsym else 1
+        if m_len and m_v and (m_eps or m_k or "polyethylen" in q_low) and bits_per_sym == 1:
+            l_val = float(m_len.group(1).replace(",", "."))
+            l_m = l_val * 1000.0 if m_len.group(2) == "km" else l_val
+            v_val = float(m_v.group(1).replace(",", "."))
+            v_unit = m_v.group(2)
+            v_bps = v_val * (1e9 if "g" in v_unit else (1e6 if "m" in v_unit else (1e3 if "k" in v_unit else 1.0)))
+            if m_k:
+                k_fac = float(m_k.group(1).replace(",", "."))
+                eps_note = f"k = {k_fac}"
+            else:
+                eps_val = float(m_eps.group(1).replace(",", ".")) if m_eps else 2.3
+                k_fac = 1.0 / math.sqrt(eps_val)
+                eps_note = f"ε = {eps_val} -> k = 1/√ε = {k_fac:.4f}"
+            if l_m > 0 and v_bps > 0 and k_fac > 0:
+                vs = k_fac * 3e8
+                ts_us = (l_m / vs) * 1e6
+                tb_us = (1.0 / v_bps) * 1e6
+                ratio = ts_us / tb_us
+                reports.append(
+                    f"[Kiểm chứng Lan truyền Cáp chuẩn xác (0B Python Sandbox)]\n"
+                    f"- l = {l_m:g} m, v = {v_bps:g} bit/s, {eps_note}, v_s = k·c = {vs:.3e} m/s\n"
+                    f"- Thời gian lan truyền TS = l / (k·c) = {ts_us:.3f} μs (≈ {ts_us:.2f} μs)\n"
+                    f"- Chu kỳ 1 bit TB = 1 / v = {tb_us:.3f} μs\n"
+                    f"- Tỷ số TS / TB = {ratio:.3f} (≈ {ratio:.2f})"
+                )
+                if code_prev is None:
+                    code_prev = f"TS_us = {l_m:g} / ({k_fac:.6f} * 3e8) * 1e6; TB_us = 1e6 / {v_bps:g}; print(TS_us, TB_us, TS_us/TB_us)"
+                    out_prev = f"TS={ts_us:.3f} us, TB={tb_us:.3f} us, TS/TB={ratio:.3f}"
+                # Only skip LLM codegen when question doesn't ask extra reverse/threshold math
+                if not re.search(r"nhỏ\s*hơn|lớn\s*hơn|tối\s*đa|ngưỡng|không\s*quá", q_low):
+                    skip_codegen = True
+
+    # 6. Deterministic CAN 2.0A / 2.0B Frame Length & Bus Occupancy Time (0B)
+    if "can" in q_low and re.search(r"2\.0[ab]|44\s*\+\s*8d|64\s*\+\s*8d", q_low) and not re.search(r"nhồi\s*bit|stuffing|xấu\s*nhất|tối\s*đa", q_low):
+        is_2b = bool(re.search(r"2\.0b|64\s*\+\s*8d|mở\s*rộng", q_low))
+        is_2a = bool(re.search(r"2\.0a|44\s*\+\s*8d|chuẩn", q_low)) and not is_2b
+        m_d = re.search(r"(?:d\s*=\s*|mang\s+(?:d\s*=\s*)?)(\d+)\s*byte", q_low)
+        m_v = re.search(r"(\d+(?:[.,]\d+)?)\s*(mbit/s|kbit/s|bit/s)", q_low)
+        no_ifs = bool(re.search(r"không\s*tính\s*3\s*bit|chưa\s*tính\s*3\s*bit", q_low))
+        with_ifs = bool(re.search(r"bao\s*gồm\s*(?:cả\s*)?3\s*bit|kể\s*cả\s*3\s*bit|cộng\s*(?:thêm\s*)?3\s*bit", q_low))
+        if (is_2a or is_2b) and m_d and m_v and (no_ifs ^ with_ifs):
+            d_bytes = int(m_d.group(1))
+            base_bits = 64 if is_2b else 44
+            ifs_bits = 3 if with_ifs else 0
+            n_bits = base_bits + 8 * d_bytes + ifs_bits
+            v_val = float(m_v.group(1).replace(",", "."))
+            v_bps = v_val * (1e6 if "m" in m_v.group(2) else (1e3 if "k" in m_v.group(2) else 1.0))
+            if 0 <= d_bytes <= 8 and v_bps > 0:
+                t_us = (n_bits / v_bps) * 1e6
+                t_ms = t_us / 1000.0
+                ver_lbl = "CAN 2.0B (64 + 8d)" if is_2b else "CAN 2.0A (44 + 8d)"
+                reports.append(
+                    f"[Kiểm chứng Khung {ver_lbl} chuẩn xác (0B Python Sandbox)]\n"
+                    f"- d = {d_bytes} byte, Interframe Space = {ifs_bits} bit -> Tổng số bit N = {base_bits} + 8×{d_bytes} + {ifs_bits} = {n_bits} bit\n"
+                    f"- Thời gian truyền T = {n_bits} / {v_bps:g} = {t_us:.2f} μs ({t_ms:.4f} ms)"
+                )
+                if code_prev is None:
+                    code_prev = f"N = {base_bits} + 8*{d_bytes} + {ifs_bits}; T_us = N / {v_bps:g} * 1e6; print(N, T_us)"
+                    out_prev = f"N={n_bits} bit, T={t_us:.2f} us"
+                skip_codegen = True
+
+    # 7. Deterministic Modbus RTU vs Modbus ASCII Bit Comparison (0B)
+    if "modbus" in q_low and "rtu" in q_low and "ascii" in q_low:
+        m_d = re.search(r"(?:dữ\s*liệu(?:\s*dài)?\s*(?:d\s*=\s*)?|\bd\s*=\s*)(\d+)\s*byte|(\d+)\s*byte\s*dữ\s*liệu", q_low)
+        has_std_11_10 = ("11 bit" in q_low and "10 bit" in q_low) or ("1 bit parity" in q_low and "1 bit stop" in q_low)
+        if m_d and has_std_11_10:
+            d_b = int(m_d.group(1) or m_d.group(2))
+            rtu_bits = 11 * (4 + d_b)
+            ascii_chars = 1 + 2 + 2 + 2 * d_b + 2 + 2
+            ascii_bits = 10 * ascii_chars
+            diff_bits = ascii_bits - rtu_bits
+            reports.append(
+                f"[Kiểm chứng Modbus RTU vs ASCII chuẩn xác (0B Python Sandbox)]\n"
+                f"- Dữ liệu d = {d_b} byte (1 bit parity, 1 bit stop):\n"
+                f"- Modbus RTU: 11 bit/ký tự × (4 + {d_b}) byte = {rtu_bits} bit\n"
+                f"- Modbus ASCII: 10 bit/ký tự × (1':' + 2 địa chỉ + 2 mã hàm + {2 * d_b} dữ liệu + 2 LRC + 2 CR/LF = {ascii_chars} ký tự) = {ascii_bits} bit\n"
+                f"- Chênh lệch: ASCII nhiều hơn RTU đúng {diff_bits} bit"
+            )
+            if code_prev is None:
+                code_prev = f"rtu = 11*(4+{d_b}); asc = 10*(9+2*{d_b}); print(rtu, asc, asc-rtu)"
+                out_prev = f"RTU={rtu_bits} bit, ASCII={ascii_bits} bit, diff={diff_bits} bit"
+            if not re.search(r"bit/s|bps|thời\s*gian", q_low):
+                skip_codegen = True
+
+    # 8. Deterministic BER (Bit Error Rate) Precheck (0B)
+    if re.search(r"\bber\b|t[ỷỉ]\s*lệ\s*(?:lỗi\s*)?bit|bit\s+error\s+rate", q_low):
+        sup_map = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+        q_norm_pow = q_low.translate(sup_map)
+        m_tot_pow = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:[×x\*]\s*)?10\^?(\d+)\s*bit", q_norm_pow)
+        m_tot_10 = re.search(r"\b10\^?(\d+)\s*bit", q_norm_pow)
+        m_tot_sci = re.search(r"(\d+(?:[.,]\d+)?)\s*e\s*\+?(\d+)\s*bit", q_norm_pow)
+        m_err = re.search(r"(\d+)\s*bit\s*(?:bị\s*)?(?:lỗi|sai)", q_norm_pow)
+        n_total: float | None = None
+        if m_tot_pow:
+            n_total = float(m_tot_pow.group(1).replace(",", ".")) * (10.0 ** int(m_tot_pow.group(2)))
+        elif m_tot_10:
+            n_total = 10.0 ** int(m_tot_10.group(1))
+        elif m_tot_sci:
+            n_total = float(m_tot_sci.group(1).replace(",", ".")) * (10.0 ** int(m_tot_sci.group(2)))
+        if n_total and m_err and n_total > 0:
+            n_err = int(m_err.group(1))
+            ber = n_err / n_total
+            reports.append(
+                f"[Kiểm chứng Tỷ lệ lỗi bit BER (0B Python Sandbox)]\n"
+                f"- Số bit lỗi = {n_err}, Tổng số bit truyền = {n_total:.3e}\n"
+                f"- BER = {n_err} / {n_total:.3e} = {ber:.3e} ({ber:.10g})"
+            )
 
     return reports, code_prev, out_prev, skip_codegen
 
@@ -714,6 +861,7 @@ class AdaptiveRAGSolver:
         """
         per_opt_n = min(3, max(1, n_runs))
         valid_keys = list(pq.options.keys())
+        deadline = time.perf_counter() + max(10.0, remaining_sec)
 
         def _merge_option_context(opt_ctx: RetrievedContext) -> str:
             parts: list[str] = []
@@ -809,7 +957,7 @@ class AdaptiveRAGSolver:
         avg_opt_len = sum(len(pq.options[k]) for k in valid_keys) / max(1, len(valid_keys))
         show_contrast_ref = avg_opt_len >= 55.0
 
-        async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, float, str, str, bool, list[dict]]:
+        async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, float, str, str, bool, list[dict], str]:
             opt_txt = pq.options[opt_key]
             sub_pq = parse_question(
                 question=f"{opt_txt} — {pq.question}",
@@ -906,17 +1054,18 @@ class AdaptiveRAGSolver:
             req_n = max(1, len(gens))
             no_votes = max(0, valid_votes - yes_votes)
 
-            # Targeted Deep Thinking tie-breaker ONLY for split/uncertain options (e.g. 1/3, 2/3, or 0 valid) — ~3-4s!
+            # Targeted Deep Thinking tie-breaker ONLY for split/uncertain options (e.g. 1/3, 2/3, or 0 valid) — bounded by live deadline!
             is_split = (valid_votes == 0) or (valid_votes < req_n) or (0 < yes_votes < valid_votes) or (insuff_votes > req_n / 2.0)
-            if is_split and (not enable_thinking) and self.cfg.enable_escalation and remaining_sec >= 18.0:
+            live_rem_tb = deadline - time.perf_counter()
+            if is_split and (not enable_thinking) and self.cfg.enable_escalation and live_rem_tb >= 16.0:
                 try:
                     think_gens = await self.llm.generate_batch(
                         system_prompt=_SYS_MULTI_SINGLE_OPT,
                         user_prompt=user_p,
                         n=1,
                         temperature=0.1,
-                        max_tokens=2048,
-                        timeout_sec=min(25.0, remaining_sec * 0.45),
+                        max_tokens=1280,
+                        timeout_sec=min(18.0, max(8.0, live_rem_tb * 0.40)),
                         enable_thinking=True,
                         image_url=image_url,
                     )
@@ -936,21 +1085,100 @@ class AdaptiveRAGSolver:
                             tr or best_reason,
                             ti > 0,
                             opt_ctx.passages[:2],
+                            user_p,
                         )
                 except Exception:
                     pass
 
             if valid_votes == 0:
-                return opt_key, False, 0, req_n, 0.0, f"{opt_key}:0/{req_n}(err)", best_reason, True, opt_ctx.passages[:2]
+                return opt_key, False, 0, req_n, 0.0, f"{opt_key}:0/{req_n}(err)", best_reason, True, opt_ctx.passages[:2], user_p
 
             is_yes = yes_votes > (valid_votes / 2.0)
             # Honest confidence: winning votes divided by total requested runs (so 1 valid out of 3 = 0.333, never 1.0!)
             opt_conf = max(yes_votes, no_votes) / req_n
             vote_lbl = f"{opt_key}:{yes_votes}/{req_n}" if valid_votes == req_n else f"{opt_key}:{yes_votes}/{valid_votes}of{req_n}"
-            return opt_key, is_yes, yes_votes, req_n, opt_conf, vote_lbl, best_reason, (insuff_votes >= req_n / 2.0), opt_ctx.passages[:2]
+            return opt_key, is_yes, yes_votes, req_n, opt_conf, vote_lbl, best_reason, (insuff_votes >= req_n / 2.0), opt_ctx.passages[:2], user_p
 
-        # Run all options concurrently (vLLM batches them in parallel on L40S in ~1 pass time!)
-        results = await asyncio.gather(*(verify_one_option(k) for k in valid_keys))
+        async def verify_holistic() -> set[str] | None:
+            """Parallel Holistic cross-check over all options at once (zero extra wall-clock via vLLM batching!)."""
+            try:
+                hol_prompt = self._format_user_prompt(pq, base_ctx, has_image=bool(image_url))
+                h_gens = await self.llm.generate_batch(
+                    system_prompt=_SYS_MULTI,
+                    user_prompt=hol_prompt,
+                    n=1,
+                    temperature=0.1,
+                    max_tokens=1536 if enable_thinking else 640,
+                    timeout_sec=min(35.0, max(12.0, remaining_sec * 0.6)),
+                    enable_thinking=enable_thinking,
+                    image_url=image_url,
+                )
+                if not h_gens:
+                    return None
+                obj = _extract_json_obj(h_gens[0].content) or _extract_json_obj(h_gens[0].raw_content)
+                if not isinstance(obj, dict) or ("answers" not in obj and "option_verdicts" not in obj):
+                    return None
+                h_ans, _, _, _ = _parse_single_generation(h_gens[0], pq)
+                return set(h_ans) if h_ans else None
+            except Exception:
+                return None
+
+        # Run all 4 independent per-option verifiers + 1 holistic verifier CONCURRENTLY in 1 vLLM batch!
+        gathered = await asyncio.gather(
+            *(verify_one_option(k) for k in valid_keys),
+            verify_holistic(),
+        )
+        raw_results = list(gathered[:-1])
+        hol_set: set[str] | None = gathered[-1]
+
+        # Cross-verification arbitration: ONLY arbitrate options where Independent and Holistic DISAGREE!
+        async def arbitrate_disagreement(
+            item: tuple[str, bool, int, int, float, str, str, bool, list[dict], str],
+        ) -> tuple[str, bool, int, int, float, str, str, bool, list[dict]]:
+            k, is_yes, yv, tot, opt_conf, vote_lbl, reason, ins, opt_passages, user_p = item
+            if hol_set is None:
+                return k, is_yes, yv, tot, opt_conf, vote_lbl, reason, ins, opt_passages
+            hol_yes = k in hol_set
+            if hol_yes == is_yes:
+                # Both independent and holistic AGREE!
+                return k, is_yes, yv, tot, opt_conf, vote_lbl, reason, ins, opt_passages
+
+            # Disagreement detected between Independent and Holistic -> targeted 1-shot Deep Thinking check!
+            # Guard: track live deadline and avoid back-to-back Deep Thinking if option already ran tie-break!
+            live_rem_arb = deadline - time.perf_counter()
+            already_deep = "->T:" in vote_lbl
+            if (not enable_thinking) and (not already_deep) and self.cfg.enable_escalation and live_rem_arb >= 12.0:
+                try:
+                    arb_prompt = (
+                        user_p
+                        + f"\n\n=== LƯU Ý KIỂM TRA CHÉO (BẤT ĐỒNG GIỮA 2 LUỒNG) ===\n"
+                        f"Hai luồng đánh giá đang trái chiều về phương án {k} "
+                        f"(Đánh giá độc lập: {'Đúng' if is_yes else 'Sai'}, Đánh giá tổng thể cả câu: {'Đúng' if hol_yes else 'Sai'}). "
+                        f"Hãy đối chiếu kỹ TẤT CẢ các ý của phương án {k} với trích dẫn giáo trình ở trên "
+                        f"(phân biệt rõ từ đồng nghĩa tiếng Việt với sai lệch kỹ thuật thực sự) để chốt chính xác Đúng hay Sai!"
+                    )
+                    arb_gens = await self.llm.generate_batch(
+                        system_prompt=_SYS_MULTI_SINGLE_OPT,
+                        user_prompt=arb_prompt,
+                        n=1,
+                        temperature=0.1,
+                        max_tokens=1024,
+                        timeout_sec=min(16.0, max(8.0, live_rem_arb * 0.45)),
+                        enable_thinking=True,
+                        image_url=image_url,
+                    )
+                    ay, av, ai, ar = _tally_opt_gens(arb_gens, k)
+                    if av > 0:
+                        new_yes = ay > 0
+                        new_lbl = f"{vote_lbl}|H:{'Đ' if hol_yes else 'S'}->T:{'Đ' if new_yes else 'S'}"
+                        return k, new_yes, yv, tot, min(opt_conf, 0.80), new_lbl, (ar or reason), (ai > 0), opt_passages
+                except Exception:
+                    pass
+
+            # Disagreement without arbitration (e.g., already in Pass 2 or low time): reflect honest uncertainty
+            return k, is_yes, yv, tot, min(opt_conf, 0.70), f"{vote_lbl}|H:{'Đ' if hol_yes else 'S'}", reason, ins, opt_passages
+
+        results = await asyncio.gather(*(arbitrate_disagreement(it) for it in raw_results))
 
         chosen: list[str] = []
         agreements: list[float] = []

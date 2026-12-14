@@ -442,3 +442,102 @@ def test_fastapi_server_routes(monkeypatch):
         assert r_ocr.status_code == 200
         assert r_ocr.json()["raw_text"] == "Câu 3. (Chọn 1 đáp án) TB = 1 / v"
         assert r_ocr.json()["ocr_latency_sec"] == 1.25
+
+
+def test_v10_holistic_multichoice_arbitration_and_extended_fast_paths():
+    import asyncio
+    from unittest.mock import MagicMock
+    from ai4i_rag.retriever import RetrievedContext
+    from ai4i_rag.solver import _auto_symbolic_precheck
+
+    # 1. Hybrid Independent + Holistic Cross-Verification (v10):
+    # Independent rejects D (under-selection), Holistic picks ["B", "C", "D"] ->
+    # Arbitration MUST trigger Deep Thinking ONLY on option D, flip D to True, and cap conf <= 0.80!
+    pq_mc = parse_question(
+        "Câu 8. (Chọn nhiều đáp án) Các lớp có trong kiến trúc rút gọn EPA?\n"
+        "A. Network\nB. Physical\nC. Data Link\nD. Application"
+    )
+    fake_ctx = RetrievedContext(passages=[], matched_specs=[], matched_formulas=[], formatted_context="EPA gồm 1, 2, 7.")
+    fake_ret = MagicMock()
+    fake_ret.retrieve.return_value = fake_ctx
+    fake_ret.bm25 = None
+
+    arbitrated_prompts: list[str] = []
+
+    async def mock_v10_hybrid(system_prompt, user_prompt, n=1, enable_thinking=False, **kwargs):
+        # Holistic call uses _SYS_MULTI (has "option_verdicts" / "answers")
+        if "=== CÂU HỎI CẦN GIẢI ===" in user_prompt:
+            return [
+                LLMGeneration(
+                    content='```json\n{"answers":["B","C","D"],"explanation":"Lớp 1, 2, 7"}\n```',
+                    thinking="",
+                    raw_content="",
+                )
+            ]
+        # Arbitration Deep Thinking call
+        if enable_thinking:
+            arbitrated_prompts.append(user_prompt)
+            assert "=== LƯU Ý KIỂM TRA CHÉO" in user_prompt
+            assert "D. Application" in user_prompt
+            return [
+                LLMGeneration(
+                    content='```json\n{"reason":"Lớp 7 là Application","is_correct":true}\n```',
+                    thinking="check D",
+                    raw_content="",
+                )
+            ]
+        # Independent calls: B & C True, A & D False (simulating under-selection on D)
+        if "B. Physical" in user_prompt or "C. Data Link" in user_prompt:
+            return [LLMGeneration(content='```json\n{"reason":"Đúng","is_correct":true}\n```', thinking="", raw_content="")] * n
+        return [LLMGeneration(content='```json\n{"reason":"Sai","is_correct":false}\n```', thinking="", raw_content="")] * n
+
+    fake_llm = MagicMock()
+    fake_llm.generate_batch = AsyncMock(side_effect=mock_v10_hybrid)
+    solver = AdaptiveRAGSolver(Settings(self_consistency_n=3, enable_escalation=True), fake_ret, fake_llm)
+    ans, conf, vote_lbl, _, _, _ = asyncio.run(
+        solver._solve_multi_choice_decomposed(pq_mc, fake_ctx, n_runs=3, remaining_sec=45.0)
+    )
+    assert ans == ["B", "C", "D"]
+    assert len(arbitrated_prompts) == 1  # ONLY option D disagreed -> ONLY 1 arbitration call!
+    assert conf <= 0.80
+    assert "H:Đ->T:Đ" in vote_lbl
+
+    # 2. All 5 new/extended 0B Deterministic Fast Paths in _auto_symbolic_precheck
+    # 2a. Cable TS/TB (BTC Sample Q4 family)
+    pq_cable = parse_question(
+        "Câu 4. (Chọn 1 đáp án) Cáp Polyethylen (ε = 2,3) chiều dài l = 600 m, tốc độ truyền bit v = 500 kbit/s (mỗi nhịp truyền 1 bit). Tính TS/TB?\n"
+        "A. 1,52\nB. 0,66"
+    )
+    reps, _, _, skip = _auto_symbolic_precheck(pq_cable)
+    assert skip is True and reps and "3.033 μs" in reps[0] and "2.000 μs" in reps[0] and "1.517" in reps[0]
+
+    # 2b. UART transmission time + parity (skip_codegen=True)
+    pq_uart = parse_question(
+        "Câu 5. (Chọn 1 đáp án) Truyền 160 ký tự qua UART khung 11 bit, parity lẻ, tốc độ 38400 bit/s. Tính thời gian truyền và bit parity cho byte 00110110?\n"
+        "A. 45,83 ms và P = 1\nB. 45,83 ms và P = 0"
+    )
+    reps_u, _, _, skip_u = _auto_symbolic_precheck(pq_uart)
+    assert skip_u is True and reps_u and "45.83 ms" in reps_u[0] and "BẮT BUỘC P = 1" in reps_u[0]
+
+    # 2c. CAN 2.0B frame length + transmission time (no IFS)
+    pq_can = parse_question(
+        "Câu 6. (Chọn 1 đáp án) Khung CAN 2.0B (64 + 8d) mang d = 8 byte dữ liệu, tốc độ 250 kbit/s, KHÔNG tính 3 bit lặng. Tổng số bit và thời gian truyền?\n"
+        "A. 128 bit, 512 μs\nB. 131 bit, 524 μs"
+    )
+    reps_c, _, _, skip_c = _auto_symbolic_precheck(pq_can)
+    assert skip_c is True and reps_c and "128 bit" in reps_c[0] and "512.00 μs" in reps_c[0]
+
+    # 2d. Modbus RTU vs ASCII bit comparison
+    pq_mb = parse_question(
+        "Câu 7. (Chọn 1 đáp án) So sánh Modbus RTU (11 bit) và Modbus ASCII (10 bit) cho khung dữ liệu dài 10 byte?\n"
+        "A. RTU 154 bit, ASCII 290 bit, chênh 136 bit\nB. RTU 110 bit, ASCII 210 bit"
+    )
+    reps_m, _, _, skip_m = _auto_symbolic_precheck(pq_mb)
+    assert skip_m is True and reps_m and "154 bit" in reps_m[0] and "290 bit" in reps_m[0] and "136 bit" in reps_m[0]
+
+    # 2e. BER calculation (10^6 and 1e6)
+    pq_ber = parse_question(
+        "Câu 8. (Chọn 1 đáp án) Truyền 10^6 bit phát hiện 5 bit lỗi. Tính BER?\nA. 5e-6\nB. 5e-5"
+    )
+    reps_b, _, _, _ = _auto_symbolic_precheck(pq_ber)
+    assert reps_b and "5.000e-06" in reps_b[0]

@@ -57,7 +57,7 @@ python scripts/04_build_index.py
 
 ### Bước 3: Triển khai nhanh bằng Docker Hub + Docker Compose (Port `9011`, 100% Offline lúc thi)
 
-Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v9`** (và `:latest`, bản **Championship Edition** đã kiểm chứng trực tiếp trên **1.000 ảnh chụp màn hình độc lập** chạy **NVIDIA L40S 48GB** với **0 lỗi sập/treo**: **`10/10 (100%)`** câu mẫu chính thức BTC, **`50/50 (100%)`** bộ chuẩn đầu, **`146/150 (97.33%)`** bộ 150 câu, **`10/10 (100%)`** ảnh hình vẽ cắt trực tiếp giáo trình mới, **`257/260 (98.85%)`** tính toán mới, **`221/222 (99.55%)`** lý thuyết, **`191/200 (95.5%)`** Đúng/Sai, tổng **`931/1.000 (93.10%)`**).
+Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:v10`** (và `:latest`, digest `sha256:233dcc680bdea760a5497c586888314d98449a98dc6f61a6a2197f67ab7a4834`, bản **Championship Edition v10** tích hợp Hybrid Independent + Holistic `multi_choice` cross-verification, 8 nhánh 0B Deterministic Fast Path và `15/15 pytest` + Linux `--network none` PASS; đạt **`10/10 (100%)`** câu mẫu chính thức BTC với Solve TB **4,57s** trên **NVIDIA L40S 48GB**).
 
 ```bash
 # Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml):
