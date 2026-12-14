@@ -175,15 +175,24 @@ def test_truncated_votes_ignored_and_tf_verdict_consistency():
     ]
     ans, conf, _, _, _ = _aggregate_votes(runs, pq)
     assert ans == ["C"]
-    assert conf == 1.0
+    # Honest Confidence Gate: 1 valid out of 3 requested runs = 0.333 (NEVER fake 1.00!)
+    assert conf == round(1 / 3, 3)
 
-    # True/False verdict field enforces deterministic mapping (verdict="Đúng" -> ["A"])
+    # True/False verdict field maps dynamically to actual option text (standard & swapped!)
     pq_tf = parse_question("Câu 2. (Đúng/sai) Test?\nA. Đúng   B. Sai")
     ans_tf, _, _, _ = _parse_single_generation(
         LLMGeneration(content='```json\n{"explanation":"Khớp sách","verdict":"Đúng","answers":["B"]}\n```', thinking="", raw_content=""),
         pq_tf,
     )
     assert ans_tf == ["A"]
+
+    pq_tf_swap = parse_question("Câu 2b. (Đúng/sai) Test?\nA. Sai B. Đúng")
+    assert pq_tf_swap.options == {"A": "Sai", "B": "Đúng"}
+    ans_tf_swap, _, _, _ = _parse_single_generation(
+        LLMGeneration(content='```json\n{"explanation":"Khớp sách","verdict":"Đúng","answers":["A"]}\n```', thinking="", raw_content=""),
+        pq_tf_swap,
+    )
+    assert ans_tf_swap == ["B"]
 
 
 def test_retriever_preserves_multiple_chunks_for_long_parent_section():
@@ -330,6 +339,82 @@ def test_symbolic_precheck_and_matched_option_body_guard():
     assert ans_fix == ["A"]
 
 
+def test_two_column_parser_ber_ocr_dict_and_honest_confidence_gate():
+    import asyncio
+    from unittest.mock import MagicMock
+    from ai4i_rag.retriever import RetrievedContext
+
+    # 1. Exact BTC rule-slide 2-column a) b) layout + 1-space A. Đúng B. Sai
+    pq_2col = parse_question("Chuẩn mạng nào dùng hình sao?\na) 10BASE-T b) 10BASE2\nc) 10BASE5 d) Token Ring")
+    assert pq_2col.options == {"A": "10BASE-T", "B": "10BASE2", "C": "10BASE5", "D": "Token Ring"}
+
+    pq_1sp = parse_question("Câu 9. (Đúng/sai) RS-485 dùng vi sai?\nA. Đúng B. Sai")
+    assert pq_1sp.options == {"A": "Đúng", "B": "Sai"}
+    assert pq_1sp.question_type == "true_false"
+
+    # 2. BER calculation detection + OCR typo dictionary
+    pq_ber = parse_question(
+        "Câu 1. (Chọn 1 đáp án) Tỷ lệ lỗi bit BER trên cấp quang của trạm tổ dùng cáp dệt khi truyền 10^6 bit có 5 bit lỗi?\n"
+        "A. 5e-6\nB. 5e-5"
+    )
+    assert pq_ber.needs_calculation is True
+    assert "cáp quang" in pq_ber.question and "trạm tớ" in pq_ber.question and "cáp dẹt" in pq_ber.question
+
+    # 3. Unit equivalence + Explicit ID lookup (Bảng 5.1)
+    r = HybridRetriever(Settings())
+    r.chunks = {
+        "c1": {"chunk_id": "c1", "parent_id": "p1", "breadcrumb": "5.2 Dịch vụ", "text": "Bảng 5.1: STT 5 Báo động X 0 X"},
+        "c2": {"chunk_id": "c2", "parent_id": "p2", "breadcrumb": "4.1 PROFIBUS", "text": "1500 kbit/s dài 200m"},
+    }
+    assert "1500 kbit/s" in r._expand_unit_equivalents("PROFIBUS tốc độ 1,5 Mbit/s")
+    assert "c1" in r._find_explicit_id_chunks("Theo Bảng 5.1, dịch vụ Báo động có tính chất gì?")
+
+    # 4. Honest Confidence Gate on multi_choice: all rejected / unparseable / split tie-break / single-pick NEVER report 1.00!
+    pq_mc = parse_question(
+        "Câu 2. (Chọn nhiều đáp án) Chọn các ý đúng?\nA. Ý 1\nB. Ý 2\nC. Ý 3\nD. Ý 4"
+    )
+    fake_ctx = RetrievedContext(passages=[], matched_specs=[], matched_formulas=[], formatted_context="ctx")
+    fake_ret = MagicMock()
+    fake_ret.retrieve.return_value = fake_ctx
+    fake_ret.bm25 = None
+
+    # 4a. All 4 rejected -> fallback must have conf <= 0.35 (NEVER 1.0!)
+    fake_llm_all_no = MagicMock()
+    fake_llm_all_no.generate_batch = AsyncMock(
+        return_value=[LLMGeneration(content='```json\n{"reason":"Sai","is_correct":false}\n```', thinking="", raw_content="")] * 3
+    )
+    solver_no = AdaptiveRAGSolver(Settings(self_consistency_n=3, enable_escalation=False), fake_ret, fake_llm_all_no)
+    res_no = asyncio.run(solver_no.solve(question=pq_mc.question, options=pq_mc.options, question_type="multi_choice"))
+    assert res_no.confidence <= 0.35
+
+    # 4b. Unparseable JSON for all runs -> conf == 0.0 (NEVER 1.0!)
+    fake_llm_bad = MagicMock()
+    fake_llm_bad.generate_batch = AsyncMock(
+        return_value=[LLMGeneration(content="truncated garbage...", thinking="", raw_content="")] * 3
+    )
+    solver_bad = AdaptiveRAGSolver(Settings(self_consistency_n=3, enable_escalation=False), fake_ret, fake_llm_bad)
+    res_bad = asyncio.run(solver_bad.solve(question=pq_mc.question, options=pq_mc.options, question_type="multi_choice"))
+    assert res_bad.confidence == 0.0
+
+    # 4c. Split 1/3 resolved by 1 deep-thinking tie-breaker -> conf <= 0.75 (NEVER fake 1.00!)
+    async def mock_split_batch(system_prompt, user_prompt, n=1, enable_thinking=False, **kwargs):
+        if enable_thinking:
+            return [LLMGeneration(content='```json\n{"reason":"Đúng","is_correct":true}\n```', thinking="", raw_content="")]
+        return [
+            LLMGeneration(content='```json\n{"reason":"Đúng","is_correct":true}\n```', thinking="", raw_content=""),
+            LLMGeneration(content='```json\n{"reason":"Sai","is_correct":false}\n```', thinking="", raw_content=""),
+            LLMGeneration(content='```json\n{"reason":"Sai","is_correct":false}\n```', thinking="", raw_content=""),
+        ]
+
+    fake_llm_split = MagicMock()
+    fake_llm_split.generate_batch = AsyncMock(side_effect=mock_split_batch)
+    solver_split = AdaptiveRAGSolver(Settings(self_consistency_n=3, enable_escalation=True), fake_ret, fake_llm_split)
+    _, conf_sp, _, _, _, _ = asyncio.run(
+        solver_split._solve_multi_choice_decomposed(pq_mc, fake_ctx, n_runs=3, remaining_sec=40.0)
+    )
+    assert conf_sp <= 0.75
+
+
 def test_fastapi_server_routes(monkeypatch):
     monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
     from ai4i_rag import server
@@ -338,6 +423,7 @@ def test_fastapi_server_routes(monkeypatch):
         r_health = client.get("/health")
         assert r_health.status_code == 200
         assert r_health.json()["port"] == 9011
+        assert "system_ready" in r_health.json()
 
         r_samples = client.get("/api/samples")
         assert r_samples.status_code == 200
@@ -348,6 +434,7 @@ def test_fastapi_server_routes(monkeypatch):
         assert "Port 9011" in r_ui.text
         assert "Ctrl+V" in r_ui.text
         assert "scratchInput" in r_ui.text
+        assert "AbortController" in r_ui.text
 
         # Test /api/ocr endpoint with mocked native VLM OCR
         server.state.llm.ocr_question_image = AsyncMock(return_value=("Câu 3. (Chọn 1 đáp án) TB = 1 / v", 1.25))

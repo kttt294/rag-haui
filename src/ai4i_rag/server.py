@@ -90,11 +90,22 @@ async def health() -> dict[str, Any]:
     audit_path = settings.data_dir / "param_audit_report.json"
     param_audit = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.exists() else None
 
+    kb_chunks = len(state.retriever.chunks) if state.retriever else 0
+    kb_dense = bool(state.retriever and state.retriever.dense_matrix is not None)
+    kb_reranker = bool(state.retriever and state.retriever.reranker is not None)
+    kb_specs = len(state.retriever.spec_tables) if state.retriever else 0
+    kb_formulas = len(state.retriever.formula_bank) if state.retriever else 0
+    param_ok = bool(param_audit.get("compliant", True)) if isinstance(param_audit, dict) else True
+    system_ready = bool(
+        vllm_ok and kb_dense and kb_reranker and kb_chunks >= 800 and kb_specs >= 30 and kb_formulas >= 30 and param_ok
+    )
+
     return {
         "status": "ok" if (state.retriever and state.retriever.loaded) else "starting",
-        "code_version": "v9.2",
+        "code_version": "v9.3",
         "port": settings.app_port,
         "vllm_ready": vllm_ok,
+        "system_ready": system_ready,
         "vllm_detail": vllm_msg,
         "models": {
             "llm": settings.llm_model_id,
@@ -103,11 +114,11 @@ async def health() -> dict[str, Any]:
         },
         "knowledge_base": {
             "sections": len(state.retriever.sections) if state.retriever else 0,
-            "chunks": len(state.retriever.chunks) if state.retriever else 0,
-            "dense_ready": bool(state.retriever and state.retriever.dense_matrix is not None),
-            "reranker_ready": bool(state.retriever and state.retriever.reranker is not None),
-            "spec_tables": len(state.retriever.spec_tables) if state.retriever else 0,
-            "formula_bank": len(state.retriever.formula_bank) if state.retriever else 0,
+            "chunks": kb_chunks,
+            "dense_ready": kb_dense,
+            "reranker_ready": kb_reranker,
+            "spec_tables": kb_specs,
+            "formula_bank": kb_formulas,
         },
         "param_audit": param_audit,
     }

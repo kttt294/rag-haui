@@ -229,13 +229,21 @@ def _parse_single_generation(gen: LLMGeneration, pq: ParsedQuestion) -> tuple[li
                 m_opt = re.match(r"^\s*([A-E])\s*[\.\):]", raw_mot, re.IGNORECASE)
                 if m_opt and m_opt.group(1).upper() in valid_keys:
                     ans = [m_opt.group(1).upper()]
-        # For true_false, enforce strict consistency with explicit "verdict" ("Đúng" -> A, "Sai" -> B)!
+        # For true_false, map explicit "verdict" dynamically using actual option text (handles swapped "A. Sai / B. Đúng")!
         if pq.question_type == "true_false" and isinstance(obj.get("verdict"), str):
             v_low = obj["verdict"].strip().lower()
+            true_key = next(
+                (k for k, v in pq.options.items() if v.strip().lower().startswith(("đúng", "true"))),
+                "A" if "A" in valid_keys else valid_keys[0],
+            )
+            false_key = next(
+                (k for k, v in pq.options.items() if v.strip().lower().startswith(("sai", "false"))),
+                "B" if "B" in valid_keys else valid_keys[-1],
+            )
             if "đúng" in v_low or v_low == "true":
-                ans = ["A"]
+                ans = [true_key]
             elif "sai" in v_low or v_low == "false":
-                ans = ["B"]
+                ans = [false_key]
         # For multi_choice, trust explicit option_verdicts if populated and consistent
         if pq.question_type == "multi_choice" and option_verdicts:
             derived = sorted([k for k, ok in option_verdicts.items() if ok])
@@ -266,6 +274,7 @@ def _aggregate_votes(
     if not valid_runs:
         return [valid_keys[0]], 0.0, f"0/{len(parsed_runs)} (truncated)", parsed_runs[0][2], True
 
+    total_n = len(parsed_runs)
     n = len(valid_runs)
     insuff_ratio = sum(1 for _, _, _, ins in valid_runs if ins) / n
 
@@ -278,23 +287,28 @@ def _aggregate_votes(
                     opt_yes_counts[k] += 1
 
         final_ans = [k for k in valid_keys if opt_yes_counts[k] > (n / 2.0)]
+        used_fallback = False
         if not final_ans:
             best_k = max(valid_keys, key=lambda k: opt_yes_counts[k])
             final_ans = [best_k]
+            used_fallback = True
 
-        agreements = [max(c, n - c) / n for c in opt_yes_counts.values()]
+        # Divide by total_n (all requested runs) so truncated runs NEVER inflate confidence to 1.00!
+        agreements = [max(c, n - c) / total_n for c in opt_yes_counts.values()]
         conf = min(agreements) if agreements else 0.0
-        detail = " | ".join(f"{k}:{opt_yes_counts[k]}/{n}" for k in valid_keys)
+        if used_fallback:
+            conf = min(conf, 0.35)
+        detail = " | ".join(f"{k}:{opt_yes_counts[k]}/{total_n}" for k in valid_keys)
         best_expl = next((e for a, _, e, _ in valid_runs if a == final_ans and e), "") or next(
             (e for _, _, e, _ in valid_runs if e), ""
         )
         return sorted(final_ans), round(conf, 3), detail, best_expl, insuff_ratio >= 0.5
 
-    # Single choice or True/False -> exact tuple majority vote over valid parsed runs
+    # Single choice or True/False -> exact tuple majority vote, confidence scaled by total_n (honest gate!)
     counts = Counter(tuple(a) for a, _, _, _ in valid_runs)
     winner_tuple, win_votes = counts.most_common(1)[0]
-    conf = win_votes / n
-    detail = ", ".join(f"{'+'.join(k)}:{v}/{n}" for k, v in counts.most_common())
+    conf = win_votes / total_n
+    detail = ", ".join(f"{'+'.join(k)}:{v}/{total_n}" for k, v in counts.most_common())
     best_expl = next((e for a, _, e, _ in valid_runs if tuple(a) == winner_tuple and e), "") or next(
         (e for _, _, e, _ in valid_runs if e), ""
     )
@@ -566,16 +580,22 @@ class AdaptiveRAGSolver:
         """Two-step Program-of-Thought: (1) generate & run Python sandbox, (2) grounded final selection."""
         base_prompt = self._format_user_prompt(pq, ctx, has_image=bool(image_url))
 
-        def _exec_code_gens(gens_list: list[LLMGeneration]) -> tuple[list[str], str | None, str | None]:
+        async def _exec_code_gens(gens_list: list[LLMGeneration]) -> tuple[list[str], str | None, str | None]:
+            extracted: list[tuple[int, str]] = []
+            for idx, g in enumerate(gens_list, 1):
+                m = _PYTHON_BLOCK_RE.search(g.content) or _PYTHON_BLOCK_RE.search(g.raw_content)
+                if m:
+                    extracted.append((idx, m.group(1).strip()))
+            if not extracted:
+                return [], None, None
+            # Run all n=3 isolated subprocesses concurrently (worst-case 3s instead of 9s!)
+            results_list: list[SandboxResult] = await asyncio.gather(
+                *(asyncio.to_thread(run_python_math, code, 3.0) for _, code in extracted)
+            )
             reports: list[str] = []
             b_code: str | None = None
             b_out: str | None = None
-            for idx, g in enumerate(gens_list, 1):
-                m = _PYTHON_BLOCK_RE.search(g.content) or _PYTHON_BLOCK_RE.search(g.raw_content)
-                if not m:
-                    continue
-                code = m.group(1).strip()
-                res: SandboxResult = run_python_math(code, timeout_sec=3.0)
+            for (idx, code), res in zip(extracted, results_list):
                 if res.ok and (res.stdout or res.variables):
                     if b_code is None:
                         b_code = code
@@ -607,7 +627,7 @@ class AdaptiveRAGSolver:
                     enable_thinking=False,
                     image_url=image_url,
                 )
-                exec_reports, best_code, best_stdout = _exec_code_gens(fast_gens)
+                exec_reports, best_code, best_stdout = await _exec_code_gens(fast_gens)
                 if not exec_reports and not pre_reports:
                     retry_gens = await self.llm.generate_batch(
                         system_prompt=_SYS_CALC_CODE,
@@ -619,7 +639,7 @@ class AdaptiveRAGSolver:
                         enable_thinking=False,
                         image_url=image_url,
                     )
-                    exec_reports, best_code, best_stdout = _exec_code_gens(retry_gens)
+                    exec_reports, best_code, best_stdout = await _exec_code_gens(retry_gens)
             else:
                 code_gens = await self.llm.generate_batch(
                     system_prompt=_SYS_CALC_CODE,
@@ -631,7 +651,7 @@ class AdaptiveRAGSolver:
                     enable_thinking=True,
                     image_url=image_url,
                 )
-                exec_reports, best_code, best_stdout = _exec_code_gens(code_gens)
+                exec_reports, best_code, best_stdout = await _exec_code_gens(code_gens)
 
         if pre_reports:
             exec_reports = pre_reports + exec_reports
@@ -725,8 +745,30 @@ class AdaptiveRAGSolver:
                 parts.append(blk)
                 total += len(blk)
             if not parts:
-                return opt_ctx.formatted_context or base_ctx.formatted_context
-            return "\n\n---\n\n".join(parts)
+                base_str = opt_ctx.formatted_context or base_ctx.formatted_context
+            else:
+                base_str = "\n\n---\n\n".join(parts)
+
+            # Also inject deduplicated structured spec_tables & formula_bank so multi-choice never misses table specs!
+            extra_blocks: list[str] = []
+            seen_sp: set[str] = set()
+            for sp in list(opt_ctx.matched_specs or []) + list(base_ctx.matched_specs or []):
+                ent = str(sp.get("entity", ""))
+                if ent and ent not in seen_sp and len(seen_sp) < 2:
+                    seen_sp.add(ent)
+                    sp_lines = [f"[Bảng thông số chuẩn: {ent}]"]
+                    for k_sp, v_sp in (sp.get("specs") or {}).items():
+                        sp_lines.append(f"- {k_sp}: {v_sp}")
+                    extra_blocks.append("\n".join(sp_lines))
+            seen_fm: set[str] = set()
+            for fm in list(opt_ctx.matched_formulas or []) + list(base_ctx.matched_formulas or []):
+                fn = str(fm.get("name", ""))
+                if fn and fn not in seen_fm and len(seen_fm) < 2:
+                    seen_fm.add(fn)
+                    extra_blocks.append(f"[Công thức: {fn}] {fm.get('latex', '')} ({fm.get('conditions', '')})")
+            if extra_blocks:
+                return "\n\n".join(extra_blocks) + "\n\n---\n\n" + base_str
+            return base_str
 
         def _tally_opt_gens(gens: list[LLMGeneration], opt_key: str) -> tuple[int, int, int, str]:
             yes_v = 0
@@ -767,7 +809,7 @@ class AdaptiveRAGSolver:
         avg_opt_len = sum(len(pq.options[k]) for k in valid_keys) / max(1, len(valid_keys))
         show_contrast_ref = avg_opt_len >= 55.0
 
-        async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, str, bool, list[dict]]:
+        async def verify_one_option(opt_key: str) -> tuple[str, bool, int, int, float, str, str, bool, list[dict]]:
             opt_txt = pq.options[opt_key]
             sub_pq = parse_question(
                 question=f"{opt_txt} — {pq.question}",
@@ -861,10 +903,11 @@ class AdaptiveRAGSolver:
                 image_url=image_url,
             )
             yes_votes, valid_votes, insuff_votes, best_reason = _tally_opt_gens(gens, opt_key)
-            tot_v = valid_votes if valid_votes > 0 else len(gens)
+            req_n = max(1, len(gens))
+            no_votes = max(0, valid_votes - yes_votes)
 
-            # Targeted Deep Thinking tie-breaker ONLY for split/uncertain options (e.g. 1/3 or 2/3) — ~3-4s!
-            is_split = (valid_votes == 0) or (0 < yes_votes < tot_v) or (insuff_votes > tot_v / 2.0)
+            # Targeted Deep Thinking tie-breaker ONLY for split/uncertain options (e.g. 1/3, 2/3, or 0 valid) — ~3-4s!
+            is_split = (valid_votes == 0) or (valid_votes < req_n) or (0 < yes_votes < valid_votes) or (insuff_votes > req_n / 2.0)
             if is_split and (not enable_thinking) and self.cfg.enable_escalation and remaining_sec >= 18.0:
                 try:
                     think_gens = await self.llm.generate_batch(
@@ -879,13 +922,17 @@ class AdaptiveRAGSolver:
                     )
                     ty, tv, ti, tr = _tally_opt_gens(think_gens, opt_key)
                     if tv > 0:
-                        # Deep thinking verdict carries strong tie-breaking authority on split options
+                        # Preserve honest initial split history and cap tie-broken confidence at 0.75 (never fake 100% CHỐT!)
                         is_yes = ty > 0
+                        vote_lbl = f"{opt_key}:{yes_votes}/{req_n}->T:{'Đ' if is_yes else 'S'}"
+                        opt_conf = 0.75 if valid_votes > 0 else 0.55
                         return (
                             opt_key,
                             is_yes,
-                            tot_v if is_yes else 0,
-                            tot_v,
+                            yes_votes,
+                            req_n,
+                            opt_conf,
+                            vote_lbl,
                             tr or best_reason,
                             ti > 0,
                             opt_ctx.passages[:2],
@@ -893,8 +940,14 @@ class AdaptiveRAGSolver:
                 except Exception:
                     pass
 
-            is_yes = yes_votes > (tot_v / 2.0)
-            return opt_key, is_yes, yes_votes, tot_v, best_reason, (insuff_votes >= tot_v / 2.0), opt_ctx.passages[:2]
+            if valid_votes == 0:
+                return opt_key, False, 0, req_n, 0.0, f"{opt_key}:0/{req_n}(err)", best_reason, True, opt_ctx.passages[:2]
+
+            is_yes = yes_votes > (valid_votes / 2.0)
+            # Honest confidence: winning votes divided by total requested runs (so 1 valid out of 3 = 0.333, never 1.0!)
+            opt_conf = max(yes_votes, no_votes) / req_n
+            vote_lbl = f"{opt_key}:{yes_votes}/{req_n}" if valid_votes == req_n else f"{opt_key}:{yes_votes}/{valid_votes}of{req_n}"
+            return opt_key, is_yes, yes_votes, req_n, opt_conf, vote_lbl, best_reason, (insuff_votes >= req_n / 2.0), opt_ctx.passages[:2]
 
         # Run all options concurrently (vLLM batches them in parallel on L40S in ~1 pass time!)
         results = await asyncio.gather(*(verify_one_option(k) for k in valid_keys))
@@ -907,11 +960,11 @@ class AdaptiveRAGSolver:
         merged_passages: list[dict] = list(base_ctx.passages)
         seen_ids = {p.get("parent_id", p.get("chunk_id")) for p in merged_passages}
 
-        for k, is_yes, yv, tot, reason, ins, opt_passages in results:
+        for k, is_yes, yv, tot, opt_conf, vote_lbl, reason, ins, opt_passages in results:
             if is_yes:
                 chosen.append(k)
-            agreements.append(max(yv, tot - yv) / max(1, tot))
-            vote_parts.append(f"{k}:{yv}/{tot}")
+            agreements.append(opt_conf)
+            vote_parts.append(vote_lbl)
             tag = "Đúng" if is_yes else "Sai"
             expl_parts.append(f"{k} ({tag}): {reason}")
             if ins:
@@ -922,11 +975,21 @@ class AdaptiveRAGSolver:
                     seen_ids.add(pid)
                     merged_passages.append(p)
 
+        used_fallback = False
         if not chosen and results:
-            best_opt = max(results, key=lambda r: r[2])
+            best_opt = max(results, key=lambda r: (r[2], r[4]))
             chosen = [best_opt[0]]
+            used_fallback = True
 
-        conf = round(min(agreements) if agreements else 0.0, 3)
+        conf = min(agreements) if agreements else 0.0
+        # Honest Confidence Gate caps:
+        # - All options rejected (fallback): never report high confidence (<= 0.35)!
+        # - Multi-choice returning only 1 option on Pass 1: cap at 0.55 to trigger Pass 2 double-check!
+        if used_fallback:
+            conf = min(conf, 0.35)
+        elif len(chosen) == 1 and len(valid_keys) >= 3:
+            conf = min(conf, 0.55)
+        conf = round(conf, 3)
         out_ctx = RetrievedContext(
             passages=merged_passages,
             matched_specs=base_ctx.matched_specs,

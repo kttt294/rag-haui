@@ -31,7 +31,7 @@ flowchart TD
     MC --> G
     SC --> G
     G -->|Đạt| OUT["Trả đáp án + Giải thích + Trích dẫn trang (<25s)"]
-    G -->|Chưa đạt & còn quỹ <75s| ESC["Adaptive Escalation:<br/>Mở rộng ngữ cảnh Top-18 & xác minh lại"] --> OUT
+    G -->|Chưa đạt & còn quỹ <75s| ESC["Adaptive Escalation:<br/>Mở rộng ngữ cảnh Top-16 & xác minh lại"] --> OUT
 ```
 
 ---
@@ -131,12 +131,12 @@ Kết quả trên tập **20 câu khó phân tầng** ở chế độ dev 4-bit 
 ---
 
 ## 6. Triển khai & Đóng gói Offline (Docker Hub + Compose — Port `9011`)
-* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v9` (và tag `:latest`, digest `sha256:ad1c8ab579fe6dd9416f3b0816783a12ceac6097a3dc040a6af98def1e4a5d1f`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Championship Edition** đã stress-test qua **1.000 ảnh chụp màn hình độc lập** trên NVIDIA L40S 48GB (`SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT` + ô ghi nháp tạm tự đếm bit/cụm `'1'`, Isolated Subprocess `SIGKILL` sandbox, `_annotate_markdown_tables`, `_auto_symbolic_precheck` 0B, `_sanitize_ocr_vietnamese`, bảo toàn đầy đủ chunk con cho 29 mục giáo trình dài `> 4.200` ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
+* **Docker Hub Image (Public):** `kttt294/ai4i-rag-team-9011:v9` (và tag `:latest`, digest `sha256:ec63cf8066a7bae1c40455ecbc6c05ec750eb6737d170b3493f71a9e4c4e652a`, nền `python:3.11-slim`, dung lượng đóng gói `~12.4 GB`), bản **Championship Edition** đã stress-test qua **1.000 ảnh chụp màn hình độc lập** trên NVIDIA L40S 48GB (`SELF_CONSISTENCY_N=3`, CUDA warmup lúc khởi động, tự động giải sau OCR + resize ảnh `≤1280px` + tín hiệu `🟢 CHỐT` + ô ghi nháp tạm tự đếm bit/cụm `'1'`, Isolated Subprocess `SIGKILL` sandbox, `_annotate_markdown_tables`, `_auto_symbolic_precheck` 0B, `_sanitize_ocr_vietnamese`, bảo toàn đầy đủ chunk con cho 29 mục giáo trình dài `> 4.200` ký tự), chứa trọn bộ mã nguồn, chỉ mục vector/BM25 (`data/index/`), tri thức cấu trúc (`data/processed/`), Web UI offline (**Multimodal VLM-RAG**) và đúng **3 model đã kiểm toán `5.8514B ≤ 7.0000B`**.
 * **Kiến trúc 2-service trong `docker-compose.yml` (cô lập hoàn toàn khi dùng chung server BTC):**
   * `ai4i-rag` (`kttt294/ai4i-rag-team-9011:v9`, tên container `ai4i-rag-team-9011`): chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ (`POST /api/ask`, `/api/ocr`, `/predict`, `/answer`, `GET /health`), cung cấp **giao diện Web UI tất cả trong 1 tab duy nhất** để chia sẻ màn hình khi thi.
-  * `vllm` (`vllm/vllm-openai:latest`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
+  * `vllm` (`vllm/vllm-openai:v0.35.0`, tên container `ai4i-vllm-team-9011`): chạy offline hoàn toàn (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `shm_size: 8gb`) đọc trực tiếp `/models/Qwen__Qwen3.5-4B` trên GPU L40S ở Full BF16. **KHÔNG mở cổng `8000` hay bất kỳ cổng phổ biến nào (80/3000/5000/8080) ra máy chủ** — chỉ giao tiếp qua mạng nội bộ Docker.
 * **Hướng dẫn triển khai & Địa chỉ truy cập cho BTC:**
   * Lệnh chạy (1 dòng): `docker compose pull && docker compose up -d`
   * **Địa chỉ giao diện UI thi đấu (mở 1 tab chia sẻ màn hình):** `http://<IP_SERVER_BTC>:9011/` *(hoặc `http://localhost:9011/`)*
   * **Địa chỉ kiểm tra sức khỏe & kiểm toán ≤ 7B:** `http://<IP_SERVER_BTC>:9011/health`
-* **Kiểm thử tự động (`pytest tests/test_core.py`):** **13/13 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.
+* **Kiểm thử tự động (`pytest tests/test_core.py`):** **14/14 PASSED**; kiểm tra container hoàn toàn cô lập mạng (`--network none`): **PASS**.

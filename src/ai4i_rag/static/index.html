@@ -123,6 +123,16 @@ let timerHandle = null;
 let roundStart = null;
 let lastImageDataUrl = null;
 let lastImageMime = 'image/png';
+let activeAbort = null;
+let activeReqId = 0;
+
+function cancelActiveRequest() {
+  activeReqId += 1;
+  if (activeAbort) {
+    try { activeAbort.abort(); } catch (e) {}
+    activeAbort = null;
+  }
+}
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -144,6 +154,9 @@ function stopTimer(overrideSec) {
 }
 
 function clearAll() {
+  cancelActiveRequest();
+  clearInterval(timerHandle);
+  document.getElementById('solveBtn').disabled = false;
   document.getElementById('qInput').value = '';
   document.getElementById('qTypeSelect').value = '';
   document.getElementById('scratchInput').value = '';
@@ -160,13 +173,29 @@ async function loadHealth() {
   try {
     const r = await fetch('/health');
     const d = await r.json();
+    const kb = d.knowledge_base || {};
+    const paramOk = !d.param_audit || d.param_audit.compliant !== false;
+    const allReady = Boolean(
+      d.system_ready ?? (d.vllm_ready && kb.dense_ready && kb.reranker_ready && (kb.chunks || 0) >= 800 && paramOk)
+    );
+    let label = 'vLLM Starting...';
+    if (allReady) {
+      label = 'System Ready';
+    } else if (d.vllm_ready) {
+      const missing = [];
+      if (!kb.dense_ready) missing.push('Emb');
+      if (!kb.reranker_ready) missing.push('Rerank');
+      if ((kb.chunks || 0) < 800) missing.push('KB');
+      if (!paramOk) missing.push('Audit');
+      label = missing.length ? `Chưa đủ: ${missing.join('+')}` : 'vLLM Online';
+    }
     document.getElementById('healthBadges').innerHTML = `
-      <span class="badge ${d.vllm_ready ? 'ok' : 'warn'}">${d.vllm_ready ? 'vLLM Online' : 'vLLM Starting...'}</span>
+      <span class="badge ${allReady ? 'ok' : 'warn'}">${esc(label)}</span>
     `;
-    if (d.vllm_ready && healthPollHandle) {
+    if (allReady && healthPollHandle) {
       clearInterval(healthPollHandle);
       healthPollHandle = null;
-    } else if (!d.vllm_ready && !healthPollHandle) {
+    } else if (!allReady && !healthPollHandle) {
       healthPollHandle = setInterval(loadHealth, 5000);
     }
   } catch (e) {
@@ -211,6 +240,11 @@ function handleFile(file) {
 }
 
 async function runOCR(dataUrl, mimeType) {
+  cancelActiveRequest();
+  const reqId = activeReqId;
+  activeAbort = new AbortController();
+  const signal = activeAbort.signal;
+
   const statusEl = document.getElementById('ocrStatus');
   const autoSolve = document.getElementById('autoSolveChk').checked;
   const solveBtn = document.getElementById('solveBtn');
@@ -224,9 +258,11 @@ async function runOCR(dataUrl, mimeType) {
     const resp = await fetch('/api/ocr', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({image_base64: dataUrl, mime_type: mimeType || 'image/png', auto_solve: false})
+      body: JSON.stringify({image_base64: dataUrl, mime_type: mimeType || 'image/png', auto_solve: false}),
+      signal
     });
     const d = await resp.json();
+    if (reqId !== activeReqId) return;
     if (!resp.ok) throw new Error(d.detail || 'OCR error');
     document.getElementById('qInput').value = d.raw_text || '';
     statusEl.innerHTML = `✅ OCR xong (${d.ocr_latency_sec}s)`;
@@ -237,16 +273,22 @@ async function runOCR(dataUrl, mimeType) {
     }
     stopTimer();
   } catch (err) {
+    if (err && err.name === 'AbortError' || reqId !== activeReqId) return;
     statusEl.innerHTML = `<span style="color:#fca5a5;">❌ Lỗi OCR: ${esc(err.message)}</span>`;
     stopTimer();
   } finally {
-    solveBtn.disabled = false;
+    if (reqId === activeReqId) solveBtn.disabled = false;
   }
 }
 
 async function solve(keepTimer) {
   const text = document.getElementById('qInput').value.trim();
   if (!text) return;
+  cancelActiveRequest();
+  const reqId = activeReqId;
+  activeAbort = new AbortController();
+  const signal = activeAbort.signal;
+
   const btn = document.getElementById('solveBtn');
   const out = document.getElementById('resultArea');
   btn.disabled = true;
@@ -264,16 +306,20 @@ async function solve(keepTimer) {
     const resp = await fetch('/api/ask', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(askPayload)
+      body: JSON.stringify(askPayload),
+      signal
     });
     const d = await resp.json();
+    if (reqId !== activeReqId) return;
     if (!resp.ok) throw new Error(d.detail || 'Server error');
 
     const statusBadge = d.confidence >= 0.99
       ? '<span class="badge ok" style="font-size:15px;padding:6px 14px;">🟢 CHỐT</span>'
       : (d.confidence >= 0.65
           ? '<span class="badge ok" style="font-size:14px;padding:5px 12px;">🔵 ĐỒNG THUẬN CAO</span>'
-          : '<span class="badge warn" style="font-size:14px;padding:5px 12px;">🟡 CẦN KIỂM TRA</span>');
+          : (d.confidence >= 0.36
+              ? '<span class="badge warn" style="font-size:14px;padding:5px 12px;">🟡 KIỂM TRA</span>'
+              : '<span class="badge warn" style="font-size:14px;padding:5px 12px;border-color:#991b1b;color:#fecaca;background:#450a0a;">🔴 CHƯA ĐỦ DỮ LIỆU</span>'));
 
     out.innerHTML = `
       <div class="answer-box" style="margin-bottom:0;">
@@ -290,10 +336,11 @@ async function solve(keepTimer) {
     `;
     stopTimer();
   } catch (err) {
+    if (err && err.name === 'AbortError' || reqId !== activeReqId) return;
     out.innerHTML = `<div style="color:#fca5a5;">Lỗi: ${esc(err.message)}</div>`;
     stopTimer();
   } finally {
-    btn.disabled = false;
+    if (reqId === activeReqId) btn.disabled = false;
   }
 }
 

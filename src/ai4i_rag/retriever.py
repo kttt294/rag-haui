@@ -302,19 +302,65 @@ class HybridRetriever:
             except Exception as exc:
                 print(f"[WARN] CUDA warmup skipped: {exc}")
 
+    @staticmethod
+    def _expand_unit_equivalents(text: str) -> str:
+        """Append equivalent industrial network units (e.g. 1,5 Mbit/s <-> 1500 kbit/s) for table matching."""
+        extras: list[str] = []
+        low = text.lower()
+        if re.search(r"\b1[.,]5\s*mbit/s", low):
+            extras.append("1500 kbit/s")
+        if re.search(r"\b1500\s*kbit/s", low):
+            extras.append("1,5 Mbit/s")
+        if re.search(r"\b12\s*mbit/s", low):
+            extras.append("12000 kbit/s")
+        if re.search(r"\b12000\s*kbit/s", low):
+            extras.append("12 Mbit/s")
+        if re.search(r"\b0[.,]5\s*mbit/s", low):
+            extras.append("500 kbit/s")
+        if re.search(r"\b1[.,]2\s*km\b", low):
+            extras.append("1200 m")
+        if re.search(r"\b1\s*km\b", low):
+            extras.append("1000 m")
+        return (text + " " + " ".join(extras)).strip() if extras else text
+
+    def _find_explicit_id_chunks(self, text: str) -> list[str]:
+        """Direct 0B lookup when question explicitly cites Bảng X.Y, Hình X.Y, or Mục X.Y(.Z)."""
+        refs = re.findall(r"\b((?:Bảng|Hình|Mục)\s+\d+\.\d+(?:\.\d+)?)\b", text, flags=re.IGNORECASE)
+        if not refs or not self.chunks:
+            return []
+        hits: list[str] = []
+        seen: set[str] = set()
+        for ref in refs[:4]:
+            norm_ref = re.sub(r"\s+", " ", ref.strip()).lower()
+            num_part = norm_ref.split(" ", 1)[1]
+            is_sec = norm_ref.startswith("mục")
+            for cid, chk in self.chunks.items():
+                if cid in seen:
+                    continue
+                bc = str(chk.get("breadcrumb", "")).lower()
+                txt = str(chk.get("text", "")).lower()
+                matched = (num_part in bc) if is_sec else (norm_ref in txt or norm_ref in bc)
+                if matched:
+                    seen.add(cid)
+                    hits.append(cid)
+                    if len(hits) >= 6:
+                        return hits
+        return hits
+
     def _build_option_aware_queries(self, pq: ParsedQuestion) -> list[tuple[str, float]]:
         """Build weighted query list: full question + stem + each option (critical for multi-choice)."""
-        queries: list[tuple[str, float]] = [(pq.question, 1.5)]
-        full_q = pq.question + " " + " ".join(pq.options.values())
+        q_exp = self._expand_unit_equivalents(pq.question)
+        queries: list[tuple[str, float]] = [(q_exp, 1.5)]
+        full_q = self._expand_unit_equivalents(pq.question + " " + " ".join(pq.options.values()))
         queries.append((full_q, 1.2))
         if pq.question_type != "true_false":
             for label, opt_txt in pq.options.items():
                 if len(opt_txt) >= 3:
                     # Pair each option with the question stem so every option gets evidence
-                    queries.append((f"{pq.question} {opt_txt}", 0.85))
+                    queries.append((self._expand_unit_equivalents(f"{pq.question} {opt_txt}"), 0.85))
                     # For multi-choice, also query each option standalone to catch protocol lists
                     if pq.question_type == "multi_choice":
-                        queries.append((opt_txt, 0.75))
+                        queries.append((self._expand_unit_equivalents(opt_txt), 0.75))
         return queries
 
     def _match_structured_artifacts(self, pq: ParsedQuestion) -> tuple[list[dict], list[dict]]:
@@ -373,6 +419,10 @@ class HybridRetriever:
         queries = self._build_option_aware_queries(pq)
         rrf_scores: dict[str, float] = {}
         k_rrf = 60.0
+
+        # 0. Explicit ID boost (0B, <0.5ms): ensure cited Bảng X.Y / Hình X.Y / Mục X.Y always enters top candidates!
+        for rank, cid in enumerate(self._find_explicit_id_chunks(pq.question + " " + " ".join(pq.options.values())), 1):
+            rrf_scores[cid] = rrf_scores.get(cid, 0.0) + 0.14 / (1.0 + 0.15 * rank)
 
         # 1. Multi-query BM25 (0B params)
         if self.bm25 is not None:

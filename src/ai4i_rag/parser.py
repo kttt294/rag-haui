@@ -41,11 +41,61 @@ _TYPE_TAG_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Matches options on separate lines OR same line separated by 2+ spaces / tabs (e.g. "A. Đúng    B. Sai")
+# Matches options on separate lines OR same line (including 2-column "a) 10BASE-T b) 10BASE2" and "A. Đúng B. Sai")
 _INLINE_OPT_RE = re.compile(
     r"(?:^|\s{2,}|\t)([A-Ea-e])[\.\):]\s*(.+?)(?=(?:\s{2,}|\t)[A-Ea-e][\.\):]|$)"
 )
-_LINE_OPT_RE = re.compile(r"^\s*([A-Ea-e])[\.\):]\s*(.+?)\s*$")
+_LINE_OPT_RE = re.compile(r"^\s*([A-Ea-e])([\.\):])\s+(.+?)\s*$")
+_NON_OPT_PREV_WORDS = frozenset(
+    {"trạm", "lớp", "mục", "bảng", "hình", "cổng", "kênh", "phần", "loại", "nhóm", "điểm", "nút", "bus", "dây", "cáp", "tín", "hiệu"}
+)
+
+
+def _extract_line_options(ln: str) -> list[tuple[str, str]]:
+    """Extract 1 or more options from a line, supporting 1-col, 2-col ('a) X b) Y'), and 1-space ('A. Đúng B. Sai')."""
+    m0 = _LINE_OPT_RE.match(ln)
+    if not m0:
+        # Still allow 2+ space separated inline options if line has >=2 explicit markers
+        found = _INLINE_OPT_RE.findall(ln)
+        return [(lbl.upper(), txt.strip()) for lbl, txt in found] if len(found) >= 2 else []
+
+    first_lbl, delim = m0.group(1), m0.group(2)
+    is_lower = first_lbl.islower()
+    esc_delim = re.escape(delim)
+
+    # Candidate markers matching the exact same case & delimiter style on this line
+    lbl_cls = r"[a-e]" if is_lower else r"[A-E]"
+    # Require start-of-line OR whitespace before subsequent markers, and whitespace after delimiter
+    pat = re.compile(rf"(?:^|\s+)({lbl_cls}){esc_delim}\s+")
+    matches = list(pat.finditer(ln))
+    if len(matches) <= 1:
+        return [(first_lbl.upper(), m0.group(3).strip())]
+
+    accepted: list[re.Match[str]] = [matches[0]]
+    prev_ord = ord(first_lbl.upper())
+    for m in matches[1:]:
+        cur_ord = ord(m.group(1).upper())
+        if cur_ord <= prev_ord:
+            continue
+        # For "." or ":" separated by only 1 space, guard against prose like "trạm B. Sau đó..."
+        gap = ln[m.start() : m.start(1)]
+        if delim != ")" and len(gap) < 2 and "\t" not in gap:
+            before = ln[: m.start()].rstrip().split()
+            prev_word = before[-1].lower().strip(".,;:()[]") if before else ""
+            if prev_word in _NON_OPT_PREV_WORDS:
+                continue
+        accepted.append(m)
+        prev_ord = cur_ord
+
+    out: list[tuple[str, str]] = []
+    for idx, m in enumerate(accepted):
+        start = m.end()
+        end = accepted[idx + 1].start() if idx + 1 < len(accepted) else len(ln)
+        txt = ln[start:end].strip()
+        if txt:
+            out.append((m.group(1).upper(), txt))
+    return out
+
 
 # Calculation indicators (formulas, physics/network quantities, units, numerical asks)
 _CALC_KEYWORDS_RE = re.compile(
@@ -54,6 +104,7 @@ _CALC_KEYWORDS_RE = re.compile(
     r"khoảng\s+cách\s+hamming|băng\s+thông|tần\s+số|số\s+bit|số\s+byte|số\s+trạm\s+tối\s+đa|"
     r"lượng\s+thông\s+tin|nhồi\s+bit|bit\s+stuffing|đa\s+thức|tổng\s+chiều\s+dài|xác\s+suất|góc\s+(?:lệch|nhận)|"
     r"khẩu\s+độ\s+số|chiết\s+suất|sin\(|log2|t[ảà]i\s+đơn\s+vị|unit\s+load|\bul\b|"
+    r"\bber\b|t[ỷỉ]\s*lệ\s*(?:lỗi\s*)?bit|bit\s+error\s+rate|"
     r"bát\s+phân|octal|thập\s+lục\s+phân|nhị\s+phân|chẵn\s+lẻ\s+2\s+chiều|bảo\s+toàn\s+khối|ma\s+trận|"
     r"kbit/s|mbit/s|gbit/s|bit/s|bps|kbps|mbps|μs|µs|us\b|ms\b|khz|mhz|ghz|"
     r"ε\s*=|epsilon|k\s*=\s*0[.,]6|\bl\s*=\s*\d|\bv\s*=\s*\d|t_s|t_b|\bts\b|\btb\b|crc|lrc|mtbf)",
@@ -148,6 +199,9 @@ def _sanitize_ocr_vietnamese(text: str) -> str:
     )
     text = re.sub(r"\btài\s+đơn\s+vị\b", "tải đơn vị", text, flags=re.IGNORECASE)
     text = re.sub(r"\bbit\s+lảnh\b", "bit lặng", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bcấp\s+quang\b", "cáp quang", text, flags=re.IGNORECASE)
+    text = re.sub(r"\btrạm\s+tổ\b", "trạm tớ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bcáp\s+dệt\b", "cáp dẹt", text, flags=re.IGNORECASE)
     return text
 
 
@@ -165,26 +219,22 @@ def parse_question(
         parsed_opts: dict[str, str] = {}
 
         for ln in lines:
-            inline_matches = _INLINE_OPT_RE.findall(ln)
-            if inline_matches and (len(inline_matches) >= 2 or _LINE_OPT_RE.match(ln)):
-                for label, txt in inline_matches:
-                    parsed_opts[label.upper()] = txt.strip()
+            extracted = _extract_line_options(ln)
+            if extracted:
+                for label, txt in extracted:
+                    parsed_opts[label] = _sanitize_ocr_vietnamese(txt)
                 continue
-            m_line = _LINE_OPT_RE.match(ln)
-            if m_line:
-                parsed_opts[m_line.group(1).upper()] = m_line.group(2).strip()
+            if not parsed_opts:
+                q_lines.append(ln.strip())
             else:
-                if not parsed_opts:
-                    q_lines.append(ln.strip())
-                else:
-                    last_k = list(parsed_opts.keys())[-1]
-                    parsed_opts[last_k] = (parsed_opts[last_k] + " " + ln.strip()).strip()
+                last_k = list(parsed_opts.keys())[-1]
+                parsed_opts[last_k] = _sanitize_ocr_vietnamese((parsed_opts[last_k] + " " + ln.strip()).strip())
 
         q_str = " ".join(q_lines).strip()
         opts = parsed_opts
     else:
         q_str = (question or "").replace("\xa0", " ").strip()
-        opts = {k.strip().upper(): v.strip() for k, v in (options or {}).items()}
+        opts = {k.strip().upper(): _sanitize_ocr_vietnamese(v.strip()) for k, v in (options or {}).items()}
         cleaned_raw = raw_text or (q_str + "\n" + "\n".join(f"{k}. {v}" for k, v in sorted(opts.items())))
 
     # Strip leading "Câu X." prefix & sanitize deterministic small-font Vietnamese OCR slips
