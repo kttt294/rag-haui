@@ -57,10 +57,10 @@ python scripts/04_build_index.py
 
 ### Bước 3: Triển khai nhanh bằng Docker Hub + Docker Compose (Port `9011`, 100% Offline lúc thi)
 
-Image đã đóng gói sẵn mã nguồn, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:latest`** (trỏ bản **`v10`**, digest `sha256:233dcc680bdea760a5497c586888314d98449a98dc6f61a6a2197f67ab7a4834`, bản **Championship Edition v10** tích hợp Hybrid Independent + Holistic `multi_choice` cross-verification, 8 nhánh 0B Deterministic Fast Path và `15/15 pytest` + Linux `--network none` PASS; đạt **`10/10 (100%)`** câu mẫu chính thức BTC với Solve TB **4,57s** trên **NVIDIA L40S 48GB**).
+Image hợp nhất **1 service — 1 image duy nhất** đã đóng gói sẵn `vLLM 0.35.0` (chạy nội bộ loopback `127.0.0.1:8000`), mã nguồn FastAPI/RAG/UI, chỉ mục RAG (`data/processed/`, `data/index/`) và đúng **3 model ≤ 7B (`5.8514B`)** trên Docker Hub: **`kttt294/ai4i-rag-team-9011:latest`** (đồng bộ `:v11`, `:v10`, `:v9`, bản **Unified Championship Edition v11** tích hợp Hybrid Independent + Holistic `multi_choice`, 8 nhánh 0B Deterministic Fast Path và `15/15 pytest` + Linux `--network none` PASS; đạt **`10/10 (100%)`** câu mẫu chính thức BTC với Solve TB **4,57s** trên **NVIDIA L40S 48GB**).
 
 ```bash
-# Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml):
+# Trên máy chủ GPU L40S của BTC (chỉ cần file docker-compose.yml — duy nhất 1 service):
 docker compose pull
 docker compose up -d
 ```
@@ -69,7 +69,7 @@ Truy cập giao diện thi đấu trực tiếp (**1 tab trình duyệt duy nh�
 - **Địa chỉ giao diện UI thi đấu (cổng duy nhất mở ra host):** `http://<IP_SERVER_BTC>:9011/` *(hoặc `http://localhost:9011/`)*
 - **Địa chỉ kiểm tra trạng thái & kiểm toán `≤ 7B`:** `http://<IP_SERVER_BTC>:9011/health`
 - **REST API nội bộ/tích hợp:** `POST http://<IP_SERVER_BTC>:9011/api/ask` (alias: `/predict`, `/answer`), `POST http://<IP_SERVER_BTC>:9011/api/ocr`
-- **Cam kết cô lập cổng khi dùng chung hạ tầng BTC:** Chỉ mở duy nhất cổng được BTC cấp **`9011:9011`** ra máy chủ; container `vllm` chạy hoàn toàn trong mạng nội bộ Docker (`http://vllm:8000/v1`, **KHÔNG expose cổng 8000 hay bất kỳ cổng phổ biến nào như 80/3000/5000/8080 ra host**); tên container đều gắn hậu tố riêng `team-9011` (`ai4i-rag-team-9011`, `ai4i-vllm-team-9011`).
+- **Cam kết cô lập cổng & tối giản triển khai cho BTC:** Gom trọn vẹn về **duy nhất 1 service (`ai4i-rag`) / 1 image (`kttt294/ai4i-rag-team-9011:latest`)**, chỉ mở **duy nhất cổng được BTC cấp `9011:9011`** ra máy chủ; `vllm serve` chạy hoàn toàn nội bộ trên loopback `127.0.0.1:8000` bên trong container (**KHÔNG expose cổng 8000 hay bất kỳ cổng phổ biến nào như 80/3000/5000/8080 ra host**, không cần volume phụ).
 
 ### Bước 4: Chấm điểm Benchmark tự động
 ```bash

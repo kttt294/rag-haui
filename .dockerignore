@@ -13,6 +13,10 @@ venv/
 data/pages/
 data/ocr_raw/
 data/benchmark/eval_*.json
+data/benchmark/eval_*_screenshots/
+data/benchmark/extra_*_parts/
+tailieu.md
+dexuat.md
 docs/
 tests/
 demo_samples/

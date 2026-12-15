@@ -3,19 +3,18 @@ services:
     image: kttt294/ai4i-rag-team-9011:latest
     container_name: ai4i-rag-team-9011
     platform: linux/amd64
+    shm_size: "8gb"
     ports:
       - "9011:9011"
-    volumes:
-      # Named volume auto-initialized from image /app/models and shared offline with vllm
-      - models_vol:/app/models
     environment:
       - APP_HOST=0.0.0.0
       - APP_PORT=9011
       - HF_HUB_OFFLINE=1
       - TRANSFORMERS_OFFLINE=1
+      - VLLM_NO_USAGE_STATS=1
       - MODELS_DIR=/app/models
       - DATA_DIR=/app/data
-      - VLLM_BASE_URL=http://vllm:8000/v1
+      - VLLM_BASE_URL=http://127.0.0.1:8000/v1
       - LLM_MODEL_ID=Qwen/Qwen3.5-4B
       - EMBEDDING_MODEL_ID=Qwen/Qwen3-Embedding-0.6B
       - RERANKER_MODEL_ID=Qwen/Qwen3-Reranker-0.6B
@@ -29,45 +28,3 @@ services:
               count: 1
               capabilities: [gpu]
     restart: unless-stopped
-
-  vllm:
-    image: vllm/vllm-openai:v0.35.0
-    container_name: ai4i-vllm-team-9011
-    platform: linux/amd64
-    depends_on:
-      - ai4i-rag
-    shm_size: "8gb"
-    volumes:
-      - models_vol:/models:ro
-    environment:
-      - HF_HUB_OFFLINE=1
-      - TRANSFORMERS_OFFLINE=1
-      - VLLM_NO_USAGE_STATS=1
-    entrypoint: ["/bin/bash", "-c"]
-    command:
-      - |
-        echo "Waiting for pre-bundled offline model /models/Qwen__Qwen3.5-4B..."
-        until [ -f /models/Qwen__Qwen3.5-4B/config.json ]; do sleep 1; done
-        exec vllm serve /models/Qwen__Qwen3.5-4B \
-          --served-model-name Qwen/Qwen3.5-4B \
-          --host 0.0.0.0 \
-          --port 8000 \
-          --dtype bfloat16 \
-          --gpu-memory-utilization 0.72 \
-          --max-model-len 32768 \
-          --enable-prefix-caching \
-          --reasoning-parser qwen3 \
-          --limit-mm-per-prompt '{"image": 1}' \
-          --mm-processor-cache-type shm \
-          --trust-remote-code
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    restart: unless-stopped
-
-volumes:
-  models_vol:
