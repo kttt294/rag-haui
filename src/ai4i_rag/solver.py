@@ -14,6 +14,7 @@ import asyncio
 import json
 import math
 import re
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -697,6 +698,19 @@ class AdaptiveRAGSolver:
         self.cfg = cfg
         self.retriever = retriever
         self.llm = llm
+        self._retrieve_lock = threading.Lock()
+
+    async def _retrieve_async(
+        self,
+        pq: ParsedQuestion,
+        escalated: bool = False,
+        max_candidates: int | None = None,
+    ) -> RetrievedContext:
+        def _run() -> RetrievedContext:
+            with self._retrieve_lock:
+                return self.retriever.retrieve(pq, escalated=escalated, max_candidates=max_candidates)
+
+        return await asyncio.to_thread(_run)
 
     def _format_user_prompt(self, pq: ParsedQuestion, ctx: RetrievedContext, has_image: bool = False) -> str:
         opts_text = "\n".join(f"{k}. {v}" for k, v in pq.options.items())
@@ -981,7 +995,7 @@ class AdaptiveRAGSolver:
                 question_type="true_false",
             )
             try:
-                opt_ctx = self.retriever.retrieve(
+                opt_ctx = await self._retrieve_async(
                     sub_pq, escalated=escalated, max_candidates=24 if escalated else 12
                 )
             except Exception:
@@ -1298,7 +1312,7 @@ class AdaptiveRAGSolver:
 
         # Pass 1: Precision Option-Aware Hybrid Retrieval (always retrieve shared overview base_ctx!)
         is_decomposed_multi = (not run_calc) and pq.question_type == "multi_choice" and len(pq.options) >= 2
-        ctx = self.retriever.retrieve(pq, escalated=False, max_candidates=20)
+        ctx = await self._retrieve_async(pq, escalated=False, max_candidates=20)
         n_runs = self.cfg.self_consistency_n
         rem = max(10.0, self.cfg.max_time_budget_sec - (time.perf_counter() - t0))
 
@@ -1419,7 +1433,7 @@ class AdaptiveRAGSolver:
             )
             try:
                 escalated = True
-                ctx_wide = self.retriever.retrieve(pq, escalated=True)
+                ctx_wide = await self._retrieve_async(pq, escalated=True)
                 if run_calc:
                     runs2, py_code2, py_out2 = await self._run_calculation_branch(
                         pq, ctx_wide, n_runs=min(3, n_runs), remaining_sec=rem2, enable_thinking=True, image_url=image_url

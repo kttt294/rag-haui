@@ -354,7 +354,7 @@ async function solve(keepTimer) {
         renderProgress(latestEv);
       }
     } catch (e) {}
-  }, 250);
+  }, 150);
   progressSmoothHandle = setInterval(() => {
     if (reqId !== activeReqId) { stopProgressPoll(); return; }
     if (latestEv && latestEv.bell_ready) renderProgress(latestEv);
