@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from contextlib import asynccontextmanager
@@ -51,6 +52,7 @@ class AppState:
     llm: LocalVLLMClient | None = None
     solver: AdaptiveRAGSolver | None = None
     progress: dict[str, dict[str, Any]] = {}
+    active_tasks: dict[str, asyncio.Task[Any]] = {}
 
 
 state = AppState()
@@ -142,6 +144,23 @@ async def get_progress(request_id: str) -> dict[str, Any]:
     )
 
 
+@app.post("/api/cancel/{request_id}")
+async def cancel_request(request_id: str) -> dict[str, Any]:
+    task = state.active_tasks.pop(request_id, None)
+    cancelled = False
+    if task and not task.done():
+        task.cancel()
+        cancelled = True
+    state.progress[request_id] = {
+        "stage": "cancelled",
+        "pct": 0,
+        "fast_track": False,
+        "bell_ready": False,
+        "label": "Đã hủy.",
+    }
+    return {"request_id": request_id, "cancelled": cancelled}
+
+
 async def _handle_ask(req: AskRequest) -> dict[str, Any]:
     if not (req.raw_text or req.question):
         raise HTTPException(status_code=422, detail="Provide either 'raw_text' or 'question'.")
@@ -165,8 +184,8 @@ async def _handle_ask(req: AskRequest) -> dict[str, Any]:
         if rid:
             state.progress[rid] = dict(ev)
 
-    try:
-        res = await state.solver.solve(
+    task = asyncio.create_task(
+        state.solver.solve(
             raw_text=req.raw_text,
             question=req.question,
             options=req.options,
@@ -175,9 +194,20 @@ async def _handle_ask(req: AskRequest) -> dict[str, Any]:
             mime_type=req.mime_type,
             progress_cb=_on_progress if rid else None,
         )
+    )
+    if rid:
+        state.active_tasks[rid] = task
+
+    try:
+        res = await task
         return asdict(res)
+    except asyncio.CancelledError as exc:
+        raise HTTPException(status_code=499, detail="Request cancelled by client.") from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Inference error ({type(exc).__name__}): {exc}") from exc
+    finally:
+        if rid and state.active_tasks.get(rid) is task:
+            state.active_tasks.pop(rid, None)
 
 
 @app.post("/api/ask")

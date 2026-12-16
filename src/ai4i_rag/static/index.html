@@ -125,6 +125,7 @@ let lastImageDataUrl = null;
 let lastImageMime = 'image/png';
 let activeAbort = null;
 let activeReqId = 0;
+let activeClientReqId = null;
 let progressPollHandle = null;
 let progressSmoothHandle = null;
 
@@ -136,6 +137,13 @@ function stopProgressPoll() {
 function cancelActiveRequest() {
   activeReqId += 1;
   stopProgressPoll();
+  if (activeClientReqId) {
+    const cancelId = activeClientReqId;
+    activeClientReqId = null;
+    try {
+      fetch('/api/cancel/' + encodeURIComponent(cancelId), {method: 'POST', keepalive: true}).catch(() => {});
+    } catch (e) {}
+  }
   if (activeAbort) {
     try { activeAbort.abort(); } catch (e) {}
     activeAbort = null;
@@ -300,6 +308,7 @@ async function solve(keepTimer) {
   const btn = document.getElementById('solveBtn');
   const out = document.getElementById('resultArea');
   const clientReqId = 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  activeClientReqId = clientReqId;
   btn.disabled = true;
   out.innerHTML = '<div class="muted">Đang truy xuất giáo trình...</div>';
   if (!keepTimer) startTimer();
@@ -407,19 +416,59 @@ async function solve(keepTimer) {
     out.innerHTML = `<div style="color:#fca5a5;">Lỗi: ${esc(err.message)}</div>`;
     stopTimer();
   } finally {
+    if (activeClientReqId === clientReqId) activeClientReqId = null;
     if (reqId === activeReqId) { stopProgressPoll(); btn.disabled = false; }
   }
 }
 
-// Global Ctrl+V clipboard screenshot paste!
+// Global Ctrl+V clipboard paste: image -> OCR, text -> auto-solve immediately!
 window.addEventListener('paste', (e) => {
-  const items = (e.clipboardData || window.clipboardData)?.items || [];
+  const cd = e.clipboardData || window.clipboardData;
+  const items = cd?.items || [];
   for (const it of items) {
     if (it.type && it.type.startsWith('image/')) {
       e.preventDefault();
       handleFile(it.getAsFile());
       return;
     }
+  }
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl.id === 'scratchInput') return;
+
+  const pastedText = (cd?.getData('text/plain') || '').trim();
+  if (!pastedText) return;
+
+  const qInput = document.getElementById('qInput');
+  const clearStaleImage = () => {
+    lastImageDataUrl = null;
+    lastImageMime = 'image/png';
+    document.getElementById('imgPreview').style.display = 'none';
+    document.getElementById('ocrStatus').innerHTML = '';
+  };
+
+  if (activeEl === qInput) {
+    // If pasting a brand-new BTC question while old text is still there, replace cleanly instead of appending!
+    const looksLikeNewQuestion = /^câu\s*(?:hỏi|\d+)/i.test(pastedText);
+    const wasEmptyOrAllSelected =
+      !qInput.value.trim() ||
+      (qInput.selectionStart === 0 && qInput.selectionEnd === qInput.value.length);
+    if (looksLikeNewQuestion && !wasEmptyOrAllSelected) {
+      e.preventDefault();
+      clearStaleImage();
+      qInput.value = pastedText;
+      solve(false);
+    } else if (wasEmptyOrAllSelected || pastedText.length >= 15) {
+      clearStaleImage();
+      setTimeout(() => {
+        if (qInput.value.trim()) solve(false);
+      }, 15);
+    }
+  } else {
+    // Pasted text anywhere else on the page -> populate #qInput and auto-solve immediately!
+    e.preventDefault();
+    clearStaleImage();
+    qInput.value = pastedText;
+    solve(false);
   }
 });
 

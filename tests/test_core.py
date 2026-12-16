@@ -631,10 +631,14 @@ def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
     )
     assert not any(e.get("bell_ready") is True for e in evs_mc)
 
-    # 4. /api/progress/{request_id} endpoint returns valid JSON
+    # 4. /api/progress/{request_id} and /api/cancel/{request_id} endpoints work cleanly
     monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
     from ai4i_rag import server
     with TestClient(server.app) as client:
         r = client.get("/api/progress/test_req_123")
         assert r.status_code == 200
         assert "bell_ready" in r.json() and "stage" in r.json()
+        rc = client.post("/api/cancel/test_req_123")
+        assert rc.status_code == 200
+        assert rc.json()["request_id"] == "test_req_123"
+        assert client.get("/api/progress/test_req_123").json()["stage"] == "cancelled"
