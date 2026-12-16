@@ -3,6 +3,11 @@ services:
     image: kttt294/ai4i-rag-team-9011:latest
     container_name: ai4i-rag-team-9011
     platform: linux/amd64
+    networks:
+      default: {}
+      tunnel-net:
+        aliases:
+          - pkaai4fun-ai4i-9011
     shm_size: "8gb"
     ports:
       - "9011:9011"
@@ -28,3 +33,8 @@ services:
               device_ids: ["${GPU_ID:-0}"]   # mặc định dùng GPU 0
               capabilities: [gpu]
     restart: unless-stopped
+
+networks:
+  tunnel-net:
+    external: true
+    name: tunnel-net
