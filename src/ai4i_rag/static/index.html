@@ -125,9 +125,17 @@ let lastImageDataUrl = null;
 let lastImageMime = 'image/png';
 let activeAbort = null;
 let activeReqId = 0;
+let progressPollHandle = null;
+let progressSmoothHandle = null;
+
+function stopProgressPoll() {
+  if (progressPollHandle) { clearInterval(progressPollHandle); progressPollHandle = null; }
+  if (progressSmoothHandle) { clearInterval(progressSmoothHandle); progressSmoothHandle = null; }
+}
 
 function cancelActiveRequest() {
   activeReqId += 1;
+  stopProgressPoll();
   if (activeAbort) {
     try { activeAbort.abort(); } catch (e) {}
     activeAbort = null;
@@ -291,12 +299,70 @@ async function solve(keepTimer) {
 
   const btn = document.getElementById('solveBtn');
   const out = document.getElementById('resultArea');
+  const clientReqId = 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
   btn.disabled = true;
-  out.innerHTML = '<div class="muted">Đang truy xuất giáo trình và suy luận...</div>';
+  out.innerHTML = '<div class="muted">Đang truy xuất giáo trình...</div>';
   if (!keepTimer) startTimer();
 
+  let fastStartedAt = null;
+  let fastEtaSec = 3.0;
+  let lastStage = '';
+
+  function renderProgress(ev) {
+    if (reqId !== activeReqId || !ev || ev.stage === 'done') return;
+    if (ev.bell_ready) {
+      if (!fastStartedAt || lastStage !== ev.stage) {
+        fastStartedAt = performance.now();
+        fastEtaSec = Number(ev.eta_sec || 3.0);
+        lastStage = ev.stage;
+      }
+      const elapsedFast = (performance.now() - fastStartedAt) / 1000;
+      const basePct = Number(ev.pct || 45);
+      const dynPct = Math.min(96, Math.round(basePct + (96 - basePct) * Math.min(1, elapsedFast / Math.max(1.0, fastEtaSec))));
+      const remTxt = Math.max(0.2, fastEtaSec - elapsedFast).toFixed(1);
+      out.innerHTML = `
+        <div style="border:1.5px solid #22c55e;background:#052e16;border-radius:10px;padding:12px;">
+          <div style="font-size:15px;font-weight:800;color:#86efac;">🔔 CÓ THỂ BẤM CHUÔNG NGAY! (~${remTxt}s)</div>
+          <div style="font-size:12px;color:#bbf7d0;margin-top:4px;">${esc(ev.label || 'Câu nhanh — sắp hiện đáp án')}</div>
+          <div style="height:8px;background:#0b1220;border-radius:999px;overflow:hidden;margin-top:10px;">
+            <div style="height:100%;width:${dynPct}%;background:linear-gradient(90deg,#22c55e,#4ade80);transition:width 0.2s linear;"></div>
+          </div>
+        </div>
+      `;
+    } else {
+      fastStartedAt = null;
+      lastStage = ev.stage || '';
+      const provHtml = ev.provisional
+        ? `<div style="margin-top:8px;padding:6px 10px;border-radius:8px;background:#451a03;border:1px solid #92400e;color:#fde68a;font-size:13px;font-weight:700;">Tạm tính Vòng 1: ${esc(ev.provisional)}</div>`
+        : '';
+      out.innerHTML = `
+        <div style="border:1px solid #334155;background:#0b1220;border-radius:10px;padding:12px;">
+          <div style="font-size:13px;font-weight:700;color:#cbd5e1;">🔒 CHỜ HIỆN ĐÁP ÁN MỚI BẤM</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${esc(ev.label || 'Đang truy xuất giáo trình và suy luận...')}</div>
+          ${provHtml}
+        </div>
+      `;
+    }
+  }
+
+  let latestEv = null;
+  progressPollHandle = setInterval(async () => {
+    if (reqId !== activeReqId) { stopProgressPoll(); return; }
+    try {
+      const pr = await fetch('/api/progress/' + encodeURIComponent(clientReqId), {signal});
+      if (pr.ok) {
+        latestEv = await pr.json();
+        renderProgress(latestEv);
+      }
+    } catch (e) {}
+  }, 250);
+  progressSmoothHandle = setInterval(() => {
+    if (reqId !== activeReqId) { stopProgressPoll(); return; }
+    if (latestEv && latestEv.bell_ready) renderProgress(latestEv);
+  }, 150);
+
   try {
-    const askPayload = {raw_text: text};
+    const askPayload = {raw_text: text, request_id: clientReqId};
     const qTypeOverride = document.getElementById('qTypeSelect').value;
     if (qTypeOverride) askPayload.question_type = qTypeOverride;
     if (lastImageDataUrl) {
@@ -334,13 +400,15 @@ async function solve(keepTimer) {
         </div>
       </div>
     `;
+    stopProgressPoll();
     stopTimer();
   } catch (err) {
+    stopProgressPoll();
     if (err && err.name === 'AbortError' || reqId !== activeReqId) return;
     out.innerHTML = `<div style="color:#fca5a5;">Lỗi: ${esc(err.message)}</div>`;
     stopTimer();
   } finally {
-    if (reqId === activeReqId) btn.disabled = false;
+    if (reqId === activeReqId) { stopProgressPoll(); btn.disabled = false; }
   }
 }
 

@@ -542,3 +542,99 @@ def test_v10_holistic_multichoice_arbitration_and_extended_fast_paths():
     )
     reps_b, _, _, _ = _auto_symbolic_precheck(pq_ber)
     assert reps_b and "5.000e-06" in reps_b[0]
+
+
+def test_btc_live_copy_button_formats():
+    # 1. Single choice BTC copy format ("Câu hỏi: ... \nĐáp án:\nA...")
+    pq_sc = parse_question(
+        "Câu hỏi: Trong mô hình phân cấp chức năng, thứ tự các cấp mạng đi từ dưới lên trên là gì?\n"
+        "Đáp án:\n"
+        "A. Bus trường → Bus hệ thống\n"
+        "B. Mạng công ty → Bus trường"
+    )
+    assert pq_sc.question_type == "single_choice"
+    assert pq_sc.question == "Trong mô hình phân cấp chức năng, thứ tự các cấp mạng đi từ dưới lên trên là gì?"
+    assert pq_sc.options == {"A": "Bus trường → Bus hệ thống", "B": "Mạng công ty → Bus trường"}
+
+    # 2. Multi choice BTC copy format ("Câu hỏi (có nhiều đáp án đúng): ... \nĐáp án:\nA...")
+    pq_mc = parse_question(
+        "Câu hỏi (có nhiều đáp án đúng): Những hệ thống nào sau đây thuộc nhóm bus trường?\n"
+        "Đáp án:\n"
+        "A. PROFIBUS, INTERBUS, CAN\n"
+        "B. Foundation Fieldbus, DeviceNet, AS-i\n"
+        "C. Modbus, ControlNet, WorldFIP\n"
+        "D. ATM, FDDI, IPX/SPX"
+    )
+    assert pq_mc.question_type == "multi_choice"
+    assert pq_mc.question_type_explicit is True
+    assert pq_mc.question == "Những hệ thống nào sau đây thuộc nhóm bus trường?"
+    assert len(pq_mc.options) == 4
+
+    # 3. True/False BTC copy format ("Câu hỏi (đúng hay sai?): ..." with NO A/B lines)
+    pq_tf = parse_question(
+        "Câu hỏi (đúng hay sai?): Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp."
+    )
+    assert pq_tf.question_type == "true_false"
+    assert pq_tf.question_type_explicit is True
+    assert pq_tf.question == "Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp."
+    assert pq_tf.options == {"A": "Đúng", "B": "Sai"}
+
+
+def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
+    import asyncio
+    from unittest.mock import MagicMock
+    from ai4i_rag.retriever import RetrievedContext
+
+    fake_ret = MagicMock()
+    fake_llm = MagicMock()
+    fake_llm.generate_batch = AsyncMock(
+        return_value=[LLMGeneration(content='```json\n{"explanation":"OK","matched_option_text":"A. 7 lớp","answers":["A"]}\n```', thinking="", raw_content="")] * 3
+    )
+    solver = AdaptiveRAGSolver(Settings(self_consistency_n=3, enable_escalation=False), fake_ret, fake_llm)
+
+    # 1. High-score single_choice (score=0.98) -> bell_ready MUST be True!
+    fake_ret.retrieve.return_value = RetrievedContext(
+        passages=[{"chunk_id": "c1", "parent_id": "p1", "breadcrumb": "2.4", "book_pages": [41], "pdf_pages": [56], "score": 0.98, "text": "7 lớp"}],
+        matched_specs=[],
+        matched_formulas=[],
+        formatted_context="7 lớp",
+    )
+    evs_fast: list[dict] = []
+    asyncio.run(solver.solve(raw_text="Câu hỏi: OSI có mấy lớp?\nĐáp án:\nA. 7 lớp\nB. 5 lớp", progress_cb=evs_fast.append))
+    assert any(e.get("bell_ready") is True and e.get("stage") == "fast_solve" for e in evs_fast)
+
+    # 2. Low-score single_choice (score=0.40) -> bell_ready MUST stay False!
+    fake_ret.retrieve.return_value = RetrievedContext(
+        passages=[{"chunk_id": "c1", "parent_id": "p1", "breadcrumb": "2.4", "book_pages": [41], "pdf_pages": [56], "score": 0.40, "text": "7 lớp"}],
+        matched_specs=[],
+        matched_formulas=[],
+        formatted_context="7 lớp",
+    )
+    evs_low: list[dict] = []
+    asyncio.run(solver.solve(raw_text="Câu hỏi: OSI có mấy lớp?\nĐáp án:\nA. 7 lớp\nB. 5 lớp", progress_cb=evs_low.append))
+    assert not any(e.get("bell_ready") is True for e in evs_low)
+
+    # 3. Multi-choice even with score=0.99 -> bell_ready MUST stay False!
+    fake_ret.retrieve.return_value = RetrievedContext(
+        passages=[{"chunk_id": "c1", "parent_id": "p1", "breadcrumb": "1.2", "book_pages": [8], "pdf_pages": [23], "score": 0.99, "text": "bus"}],
+        matched_specs=[],
+        matched_formulas=[],
+        formatted_context="bus",
+    )
+    fake_ret.bm25 = None
+    evs_mc: list[dict] = []
+    asyncio.run(
+        solver.solve(
+            raw_text="Câu hỏi (có nhiều đáp án đúng): Bus trường?\nĐáp án:\nA. PROFIBUS\nB. CAN\nC. ATM",
+            progress_cb=evs_mc.append,
+        )
+    )
+    assert not any(e.get("bell_ready") is True for e in evs_mc)
+
+    # 4. /api/progress/{request_id} endpoint returns valid JSON
+    monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
+    from ai4i_rag import server
+    with TestClient(server.app) as client:
+        r = client.get("/api/progress/test_req_123")
+        assert r.status_code == 200
+        assert "bell_ready" in r.json() and "stage" in r.json()

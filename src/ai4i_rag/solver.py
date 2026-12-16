@@ -17,6 +17,7 @@ import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any, Callable
 
 from .config import Settings
 from .llm_client import LLMGeneration, LocalVLLMClient, normalize_image_data_url
@@ -726,6 +727,7 @@ class AdaptiveRAGSolver:
         remaining_sec: float,
         enable_thinking: bool = False,
         image_url: str | None = None,
+        progress_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> tuple[list[tuple[list[str], dict[str, bool], str, bool]], str | None, str | None]:
         """Two-step Program-of-Thought: (1) generate & run Python sandbox, (2) grounded final selection."""
         base_prompt = self._format_user_prompt(pq, ctx, has_image=bool(image_url))
@@ -809,6 +811,17 @@ class AdaptiveRAGSolver:
                 best_code, best_stdout = pre_code, pre_out
 
         if exec_reports:
+            if progress_cb and (not enable_thinking) and (not skip_codegen) and pq.question_type != "multi_choice":
+                progress_cb(
+                    {
+                        "stage": "calc_final",
+                        "pct": 75,
+                        "fast_track": True,
+                        "bell_ready": True,
+                        "eta_sec": 2.8,
+                        "label": "Python đã tính xong — đang chốt đáp án (~2.5–3s)",
+                    }
+                )
             sys_prompt = _SYS_CALC_FINAL
             if pq.question_type == "multi_choice":
                 sys_prompt = _SYS_MULTI
@@ -1237,8 +1250,17 @@ class AdaptiveRAGSolver:
         question_type: str | None = None,
         image_base64: str | None = None,
         mime_type: str = "image/png",
+        progress_cb: Callable[[dict[str, Any]], None] | None = None,
     ) -> SolveResult:
+        def _emit(ev: dict[str, Any]) -> None:
+            if progress_cb:
+                try:
+                    progress_cb(ev)
+                except Exception:
+                    pass
+
         t0 = time.perf_counter()
+        _emit({"stage": "retrieve", "pct": 15, "fast_track": False, "bell_ready": False, "label": "Đang truy xuất giáo trình..."})
         pq = parse_question(raw_text=raw_text, question=question, options=options, question_type=question_type)
 
         # True Multimodal Visual-RAG: attach the original screenshot directly to Qwen3.5-4B solver
@@ -1280,13 +1302,73 @@ class AdaptiveRAGSolver:
         n_runs = self.cfg.self_consistency_n
         rem = max(10.0, self.cfg.max_time_budget_sec - (time.perf_counter() - t0))
 
+        # Fast-Lock Gateway: ONLY signal early-bell (~3s) on high-confidence single-pass questions
+        # (pure theory / true-false / deterministic 0B fast-path calc, no visual diagram, top-1 reranker >= 0.90)
+        top1_score = float(ctx.passages[0].get("score", 0.0)) if ctx.passages else 0.0
+        pre_skip_fast = False
+        if run_calc:
+            _, _, _, pre_skip_fast = _auto_symbolic_precheck(pq)
+        is_fast_track = bool(
+            (pq.question_type in ("single_choice", "true_false"))
+            and (not use_visual)
+            and ((not run_calc) or pre_skip_fast)
+            and (top1_score >= 0.90)
+        )
+        if is_fast_track:
+            _emit(
+                {
+                    "stage": "fast_solve",
+                    "pct": 45,
+                    "fast_track": True,
+                    "bell_ready": True,
+                    "eta_sec": 3.0,
+                    "label": "Câu nhanh (độ khớp cao) — có thể bấm chuông trước (~3s)",
+                }
+            )
+        elif run_calc:
+            _emit(
+                {
+                    "stage": "calc_code",
+                    "pct": 35,
+                    "fast_track": False,
+                    "bell_ready": False,
+                    "label": "Đang tính toán bằng Python Sandbox...",
+                }
+            )
+        elif is_decomposed_multi:
+            _emit(
+                {
+                    "stage": "multi_verify",
+                    "pct": 35,
+                    "fast_track": False,
+                    "bell_ready": False,
+                    "label": "Câu nhiều đáp án — chờ hiện kết quả mới bấm",
+                }
+            )
+        else:
+            _emit(
+                {
+                    "stage": "solve",
+                    "pct": 35,
+                    "fast_track": False,
+                    "bell_ready": False,
+                    "label": "Câu phức tạp — chờ hiện kết quả mới bấm",
+                }
+            )
+
         py_code: str | None = None
         py_out: str | None = None
         escalated = False
 
         if run_calc:
             runs, py_code, py_out = await self._run_calculation_branch(
-                pq, ctx, n_runs=n_runs, remaining_sec=rem, enable_thinking=False, image_url=image_url
+                pq,
+                ctx,
+                n_runs=n_runs,
+                remaining_sec=rem,
+                enable_thinking=False,
+                image_url=image_url,
+                progress_cb=_emit,
             )
             answers, conf, consensus_str, expl, insuff = _aggregate_votes(runs, pq)
         elif is_decomposed_multi:
@@ -1322,6 +1404,19 @@ class AdaptiveRAGSolver:
         elapsed = time.perf_counter() - t0
         rem2 = self.cfg.max_time_budget_sec - elapsed
         if self.cfg.enable_escalation and (conf < esc_thresh or insuff) and rem2 >= 18.0:
+            prov_disp = ", ".join(
+                f"{a}. {pq.options.get(a, '')}".strip(" .") if pq.options.get(a) else a for a in answers
+            )
+            _emit(
+                {
+                    "stage": "escalated",
+                    "pct": 70,
+                    "fast_track": False,
+                    "bell_ready": False,
+                    "provisional": prov_disp,
+                    "label": "Đang kiểm chứng sâu Vòng 2 — không bấm sớm!",
+                }
+            )
             try:
                 escalated = True
                 ctx_wide = self.retriever.retrieve(pq, escalated=True)
@@ -1365,6 +1460,7 @@ class AdaptiveRAGSolver:
         ans_display = ", ".join(
             f"{a}. {pq.options.get(a, '')}".strip(" .") if pq.options.get(a) else a for a in answers
         )
+        _emit({"stage": "done", "pct": 100, "fast_track": is_fast_track, "bell_ready": False, "label": "Hoàn tất"})
         citations = [
             {
                 "breadcrumb": p["breadcrumb"],

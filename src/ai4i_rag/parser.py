@@ -28,15 +28,16 @@ class ParsedQuestion:
     entities: list[str] = field(default_factory=list)
 
 
-_Q_PREFIX_RE = re.compile(r"^\s*(?:Câu(?:\s+hỏi)?|Bài)\s*\d+\s*[.:)\-]\s*", re.IGNORECASE)
+_Q_PREFIX_RE = re.compile(r"^\s*(?:Câu(?:\s+hỏi)?|Bài)\s*\d*\s*[.:)\-]\s*", re.IGNORECASE)
+_OPT_HEADER_LINE_RE = re.compile(r"^\s*(?:đáp\s*án|các\s*(?:đáp\s*án|phương\s*án))\s*:?\s*$", re.IGNORECASE)
 _TYPE_TAG_RE = re.compile(
     r"[\(\[]\s*("
-    r"Chọn\s+(?:nhiều|các|tất\s+cả(?:\s+các)?)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Chọn|Có)\s+(?:nhiều|các|tất\s+cả(?:\s+các)?)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
     r"Nhiều\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
-    r"(?:Trắc\s+nghiệm\s+)?Chọn\s+(?:1|một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Trắc\s+nghiệm\s+)?(?:Chọn|Có)\s+(?:1|một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
     r"(?:1|Một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
-    r"(?:Câu\s+hỏi\s+)?Đúng\s*[/\-]\s*sai|"
-    r"True\s*[/\-]\s*False"
+    r"(?:Câu\s+hỏi\s+)?Đúng\s*(?:[/\-]|hay|hoặc)\s*sai\??|"
+    r"True\s*(?:[/\-]|or)\s*False\??"
     r")\s*[\)\]]",
     re.IGNORECASE,
 )
@@ -227,6 +228,8 @@ def parse_question(
                     parsed_opts[label] = _sanitize_ocr_vietnamese(txt)
                 continue
             if not parsed_opts:
+                if _OPT_HEADER_LINE_RE.match(ln):
+                    continue
                 q_lines.append(ln.strip())
             else:
                 last_k = list(parsed_opts.keys())[-1]
@@ -254,6 +257,8 @@ def parse_question(
         detected_type = _classify_type_tag(label)
         # Keep question text clean while preserving semantic clarity
         q_str = (q_str[: tag_m.start()] + " " + q_str[tag_m.end() :]).strip()
+        q_str = _Q_PREFIX_RE.sub("", q_str).strip()
+        q_str = re.sub(r"^\s*[:.\-]+\s*", "", q_str).strip()
         q_str = re.sub(r"\s{2,}", " ", q_str)
 
     # Allow explicit override via API field

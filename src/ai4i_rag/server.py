@@ -37,6 +37,7 @@ class AskRequest(BaseModel):
         description="Optional original question image for true Multimodal Visual-RAG when diagram/chart is present",
     )
     mime_type: str = Field(default="image/png")
+    request_id: str | None = Field(default=None, description="Optional client request ID for live progress polling")
 
 
 class OCRRequest(BaseModel):
@@ -49,6 +50,7 @@ class AppState:
     retriever: HybridRetriever | None = None
     llm: LocalVLLMClient | None = None
     solver: AdaptiveRAGSolver | None = None
+    progress: dict[str, dict[str, Any]] = {}
 
 
 state = AppState()
@@ -102,7 +104,7 @@ async def health() -> dict[str, Any]:
 
     return {
         "status": "ok" if (state.retriever and state.retriever.loaded) else "starting",
-        "code_version": "v11",
+        "code_version": "v11.1",
         "port": settings.app_port,
         "vllm_ready": vllm_ok,
         "system_ready": system_ready,
@@ -132,11 +134,37 @@ async def get_samples() -> JSONResponse:
     return JSONResponse(json.loads(sample_path.read_text(encoding="utf-8")))
 
 
+@app.get("/api/progress/{request_id}")
+async def get_progress(request_id: str) -> dict[str, Any]:
+    return state.progress.get(
+        request_id,
+        {"stage": "queued", "pct": 10, "fast_track": False, "bell_ready": False, "label": "Đang khởi tạo..."},
+    )
+
+
 async def _handle_ask(req: AskRequest) -> dict[str, Any]:
     if not (req.raw_text or req.question):
         raise HTTPException(status_code=422, detail="Provide either 'raw_text' or 'question'.")
     if not state.solver:
         raise HTTPException(status_code=503, detail="Solver not initialized yet.")
+
+    rid = (req.request_id or "").strip()[:64] or None
+    if rid:
+        if len(state.progress) >= 64:
+            for old_k in list(state.progress.keys())[:32]:
+                state.progress.pop(old_k, None)
+        state.progress[rid] = {
+            "stage": "start",
+            "pct": 10,
+            "fast_track": False,
+            "bell_ready": False,
+            "label": "Đang tiếp nhận câu hỏi...",
+        }
+
+    def _on_progress(ev: dict[str, Any]) -> None:
+        if rid:
+            state.progress[rid] = dict(ev)
+
     try:
         res = await state.solver.solve(
             raw_text=req.raw_text,
@@ -145,6 +173,7 @@ async def _handle_ask(req: AskRequest) -> dict[str, Any]:
             question_type=req.question_type,
             image_base64=req.image_base64,
             mime_type=req.mime_type,
+            progress_cb=_on_progress if rid else None,
         )
         return asdict(res)
     except Exception as exc:
