@@ -34,6 +34,22 @@ _LEADING_TF_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _OPT_HEADER_LINE_RE = re.compile(r"^\s*(?:đáp\s*án|các\s*(?:đáp\s*án|phương\s*án))\s*:?\s*$", re.IGNORECASE)
+_UI_TIMER_LINE_RE = re.compile(
+    r"^\s*(?:(?:thời\s*gian(?:\s*còn\s*lại)?|còn\s*lại|time)\s*[:\-]?\s*)?"
+    r"(?:\d{1,2}\s*:\s*\d{2}|\d{1,3}\s*(?:s|giây)?)\s*$",
+    re.IGNORECASE,
+)
+_STANDALONE_TYPE_LINE_RE = re.compile(
+    r"^\s*[\(\[]?\s*("
+    r"(?:Chọn|Có)\s+(?:nhiều|các|tất\s+cả(?:\s+các)?)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"Nhiều\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Trắc\s+nghiệm\s+)?(?:Chọn|Có)\s+(?:1|một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:1|Một)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
+    r"(?:Câu\s+hỏi\s+)?Đúng\s*(?:[/\-]|hay|hoặc)\s*sai\??|"
+    r"True\s*(?:[/\-]|or)\s*False\??"
+    r")\s*[\)\]]?\s*[:.\-]?\s*$",
+    re.IGNORECASE,
+)
 _TYPE_TAG_RE = re.compile(
     r"[\(\[]\s*("
     r"(?:Chọn|Có)\s+(?:nhiều|các|tất\s+cả(?:\s+các)?)\s+(?:đáp\s+án|phương\s+án)(?:\s+đúng)?|"
@@ -219,6 +235,7 @@ def parse_question(
     question_type: str | None = None,
 ) -> ParsedQuestion:
     """Parse either a raw BTC question block or structured fields into a canonical ParsedQuestion."""
+    header_type_tag = ""
     if raw_text and not (question and options):
         cleaned_raw = raw_text.replace("\xa0", " ").strip()
         lines = [ln.rstrip() for ln in cleaned_raw.splitlines() if ln.strip()]
@@ -233,6 +250,12 @@ def parse_question(
                 continue
             if not parsed_opts:
                 if _OPT_HEADER_LINE_RE.match(ln):
+                    continue
+                if _UI_TIMER_LINE_RE.match(ln):
+                    continue
+                m_type_ln = _STANDALONE_TYPE_LINE_RE.match(ln)
+                if m_type_ln and not q_lines:
+                    header_type_tag = m_type_ln.group(1).strip()
                     continue
                 q_lines.append(ln.strip())
             else:
@@ -253,6 +276,11 @@ def parse_question(
     explicit = False
     label = ""
     detected_type: QuestionType = "single_choice"
+
+    if header_type_tag:
+        explicit = True
+        label = header_type_tag
+        detected_type = _classify_type_tag(header_type_tag)
 
     tag_m = _TYPE_TAG_RE.search(q_str)
     if tag_m:

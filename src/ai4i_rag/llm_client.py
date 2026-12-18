@@ -136,17 +136,18 @@ class LocalVLLMClient:
         data_url = normalize_image_data_url(image_base64, mime_type)
 
         ocr_prompt = (
-            "Chép NGUYÊN VĂN chính xác 100% câu hỏi trắc nghiệm và tất cả các phương án A, B, C, D trong ảnh "
-            "(bỏ qua dòng tiêu đề thừa như 'CÂU HỎI #...' hoặc thanh tiêu đề trình duyệt). "
-            "Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω, ≈), dấu phẩy thập phân "
-            "và nhãn loại câu hỏi trong ngoặc như (Chọn 1 đáp án), (Chọn nhiều đáp án), (Đúng/sai). "
+            "Chép NGUYÊN VĂN chính xác 100% câu hỏi trắc nghiệm và các phương án A, B, C, D trong ảnh màn hình thi đấu:\n"
+            "1. BỎ QUA HOÀN TOÀN các thành phần giao diện thừa: vòng tròn đồng hồ đếm ngược thời gian ở góc trên phải (ví dụ số 90, 85, 85s, 01:25), dòng tiêu đề như 'CÂU HỎI #...', bảng điểm, nút bấm (Copy, Bấm chuông...), thanh trình duyệt.\n"
+            "2. NHÃN LOẠI CÂU HỎI ở góc trên trái (như 'CHỌN 1 ĐÁP ÁN', 'CHỌN NHIỀU ĐÁP ÁN', 'CÓ NHIỀU ĐÁP ÁN ĐÚNG', 'ĐÚNG/SAI', 'ĐÚNG HAY SAI'): giữ lại ở đầu câu trong ngoặc đơn, ví dụ (Chọn 1 đáp án), (Chọn nhiều đáp án), (Đúng/sai).\n"
+            "3. CÁC PHƯƠNG ÁN DẠNG THẺ LƯỚI 2×2 (A bên trái, B bên phải; C bên trái, D bên phải): chép đầy đủ, tách mỗi phương án trên một dòng riêng theo đúng định dạng 'A. ...', 'B. ...', 'C. ...', 'D. ...' đúng thứ tự A → B → C → D (kể cả khi trên ảnh chữ A/B/C/D nằm trong ô vuông không có dấu chấm). Nếu là câu Đúng/Sai không có thẻ A/B thì chỉ chép nguyên văn mệnh đề câu hỏi.\n"
+            "4. Giữ nguyên tuyệt đối dấu tiếng Việt, ký hiệu toán học (→, v², √v, ε, μs, ·, /, %, Ω, ≈), dấu phẩy thập phân. "
             "ĐẶC BIỆT CẨN THẬN dấu thanh tiếng Việt dễ nhầm trong thuật ngữ kỹ thuật: phân biệt tuyệt đối 'parity lẻ' với 'parity chẵn' (TUYỆT ĐỐI KHÔNG đọc nhầm 'parity lẻ' thành 'parity là'), 'tải đơn vị' (không thành 'tài đơn vị'), 'bit lặng' (không thành 'bit lảnh'). "
-            "ĐẶC BIỆT CẨN THẬN với các chuỗi bit nhị phân dài (ví dụ 101111100111110) hoặc số bát phân/hex: ĐẾM CHÍNH XÁC từng chữ số '0' và '1' liên tiếp, tuyệt đối không bỏ sót hay thêm dù chỉ 1 bit! "
-            "Nếu TRONG ẢNH THỰC SỰ CÓ HÌNH VẼ / SƠ ĐỒ / ĐỒ THỊ / GIẢN ĐỒ / BẢNG BIỂU minh họa, hãy mô tả THẬT CHI TIẾT trong thẻ [HÌNH: ...] ngay dưới câu hỏi:\n"
-            "- Nếu là ĐỒ THỊ / BIỂU ĐỒ: ghi rõ tên trục tung, trục hoành, các mốc chia, tên từng đường cong, và đọc chính xác GIÁ TRỊ TRỤC TUNG (y) của từng đường cong tại các mốc quan trọng (đặc biệt tại mốc mà câu hỏi đang hỏi).\n"
-            "- Nếu là SƠ ĐỒ MẠNG / KIẾN TRÚC / GIẢN ĐỒ BIT: liệt kê rõ từng khối, từng mũi tên và GẮN ĐÚNG nhãn/thông số khoảng cách/bit với đúng mũi tên đó (phân biệt rõ tổng chiều dài nhánh bus với khoảng cách giữa 2 trạm).\n"
-            "QUAN TRỌNG: Nếu ảnh CHỈ có chữ câu hỏi và 4 phương án (KHÔNG có hình vẽ/đồ thị nào trong ảnh — kể cả khi chữ đề bài có nhắc tên 'Hình 4.1' hay 'sơ đồ'), TUYỆT ĐỐI KHÔNG viết thẻ [HÌNH: ...]. "
-            "CHỈ xuất nguyên văn câu hỏi, thẻ [HÌNH: ...] (chỉ khi thực sự có hình trong ảnh) và các phương án; KHÔNG giải hay chọn đáp án."
+            "ĐẶC BIỆT CẨN THẬN với các chuỗi bit nhị phân dài (ví dụ 101111100111110) hoặc số bát phân/hex: ĐẾM CHÍNH XÁC từng chữ số '0' và '1' liên tiếp, tuyệt đối không bỏ sót hay thêm dù chỉ 1 bit!\n"
+            "5. HÌNH MINH HỌA TRONG ĐỀ: Chỉ khi bên trong nội dung câu hỏi THỰC SỰ CÓ HÌNH VẼ / SƠ ĐỒ / ĐỒ THỊ / GIẢN ĐỒ / BẢNG BIỂU kỹ thuật minh họa thì mới mô tả THẬT CHI TIẾT trong thẻ [HÌNH: ...] ngay dưới câu hỏi:\n"
+            "- Nếu là ĐỒ THỊ / BIỂU ĐỒ: ghi rõ tên trục tung, trục hoành, các mốc chia, tên từng đường cong, và đọc chính xác GIÁ TRỊ TRỤC TUNG (y) của từng đường cong tại các mốc quan trọng.\n"
+            "- Nếu là SƠ ĐỒ MẠNG / KIẾN TRÚC / GIẢN ĐỒ BIT: liệt kê rõ từng khối, từng mũi tên và GẮN ĐÚNG nhãn/thông số khoảng cách/bit với đúng mũi tên đó.\n"
+            "QUAN TRỌNG: TUYỆT ĐỐI KHÔNG coi vòng tròn đồng hồ đếm ngược, khung thẻ A/B/C/D hay nút giao diện là [HÌNH: ...]. Nếu câu hỏi CHỈ có chữ (kể cả khi đề có nhắc tên 'Hình 4.1' hay 'sơ đồ' nhưng không vẽ hình trong ảnh), TUYỆT ĐỐI KHÔNG viết thẻ [HÌNH: ...].\n"
+            "CHỈ xuất nguyên văn câu hỏi, thẻ [HÌNH: ...] (chỉ khi thực sự có hình kỹ thuật) và các phương án; KHÔNG giải hay chọn đáp án."
         )
         payload = {
             "model": self.model,

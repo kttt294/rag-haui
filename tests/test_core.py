@@ -611,6 +611,32 @@ def test_btc_live_copy_button_formats():
     assert pq_norm.question_type == "multi_choice"
     assert len(pq_norm.options) == 3
 
+    # 8. BTC live screenshot OCR with standalone top-left type badge + top-right circular timer noise ("85", "85s", "01:25")
+    pq_scr = parse_question(
+        "CHỌN NHIỀU ĐÁP ÁN\n"
+        "85s\n"
+        "Những hệ thống nào thuộc nhóm bus trường?\n"
+        "A. PROFIBUS\n"
+        "B. CAN\n"
+        "C. Modbus\n"
+        "D. ATM"
+    )
+    assert pq_scr.question_type == "multi_choice"
+    assert pq_scr.question_type_explicit is True
+    assert pq_scr.question == "Những hệ thống nào thuộc nhóm bus trường?"
+    assert pq_scr.needs_calculation is False
+    assert len(pq_scr.options) == 4
+
+    pq_scr_tf = parse_question(
+        "ĐÚNG / SAI\n"
+        "01:25\n"
+        "RS-485 dùng truyền dẫn chênh lệch đối xứng."
+    )
+    assert pq_scr_tf.question_type == "true_false"
+    assert pq_scr_tf.question == "RS-485 dùng truyền dẫn chênh lệch đối xứng."
+    assert pq_scr_tf.options == {"A": "Đúng", "B": "Sai"}
+    assert pq_scr_tf.needs_calculation is False
+
 
 def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
     import asyncio
