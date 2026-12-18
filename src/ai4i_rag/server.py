@@ -106,7 +106,7 @@ async def health() -> dict[str, Any]:
 
     return {
         "status": "ok" if (state.retriever and state.retriever.loaded) else "starting",
-        "code_version": "v11.1",
+        "code_version": "v11.2",
         "port": settings.app_port,
         "vllm_ready": vllm_ok,
         "system_ready": system_ready,

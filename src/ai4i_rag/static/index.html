@@ -395,10 +395,14 @@ async function solve(keepTimer) {
               ? '<span class="badge warn" style="font-size:14px;padding:5px 12px;">🟡 KIỂM TRA</span>'
               : '<span class="badge warn" style="font-size:14px;padding:5px 12px;border-color:#991b1b;color:#fecaca;background:#450a0a;">🔴 CHƯA ĐỦ DỮ LIỆU</span>'));
 
+    const mainAnsText = (d.question_type === 'true_false' && d.answer_display)
+      ? d.answer_display.toUpperCase()
+      : (d.answers || []).join(', ');
+
     out.innerHTML = `
       <div class="answer-box" style="margin-bottom:0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div class="answer-letters" style="font-size:40px;">${esc((d.answers || []).join(', '))}</div>
+          <div class="answer-letters" style="font-size:40px;">${esc(mainAnsText)}</div>
           ${statusBadge}
         </div>
         <div class="answer-text" style="margin-top:8px;">${esc(d.answer_display || '')}</div>

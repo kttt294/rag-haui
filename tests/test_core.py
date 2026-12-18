@@ -579,6 +579,38 @@ def test_btc_live_copy_button_formats():
     assert pq_tf.question == "Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp."
     assert pq_tf.options == {"A": "Đúng", "B": "Sai"}
 
+    # 4. Optionless statement (NO tag, NO A/B/C/D) -> MUST auto-fallback to true_false + {A: Đúng, B: Sai}
+    #    even when dropdown override is left on single_choice or multi_choice!
+    for override in (None, "single_choice", "multi_choice"):
+        pq_bare = parse_question(
+            "Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp.",
+            question_type=override,
+        )
+        assert pq_bare.question_type == "true_false", f"Failed fallback for override={override}"
+        assert pq_bare.options == {"A": "Đúng", "B": "Sai"}
+        assert pq_bare.question == "Mạng truyền thông công nghiệp sử dụng kỹ thuật truyền thông số và truyền bit nối tiếp."
+
+    # 5. "(Đúng/Sai)" or unparenthesized "Đúng/Sai:" without A/B/C/D even under single/multi override
+    pq_tag_ov = parse_question("(Đúng/Sai) PROFIBUS-PA dùng mã Manchester.", question_type="multi_choice")
+    assert pq_tag_ov.question_type == "true_false"
+    assert pq_tag_ov.question == "PROFIBUS-PA dùng mã Manchester."
+    assert pq_tag_ov.options == {"A": "Đúng", "B": "Sai"}
+
+    pq_plain_prefix = parse_question("Đúng/Sai: Modbus broadcast không cần đáp ứng.", question_type="single_choice")
+    assert pq_plain_prefix.question_type == "true_false"
+    assert pq_plain_prefix.question == "Modbus broadcast không cần đáp ứng."
+    assert pq_plain_prefix.options == {"A": "Đúng", "B": "Sai"}
+
+    # 6. Explicit A. Đúng / B. Sai options also override mistaken multi_choice/single_choice dropdown
+    pq_ab_ov = parse_question("RS-485 truyền đối xứng.\nA. Đúng\nB. Sai", question_type="multi_choice")
+    assert pq_ab_ov.question_type == "true_false"
+    assert pq_ab_ov.options == {"A": "Đúng", "B": "Sai"}
+
+    # 7. Normal MCQ with A/B/C/D still respects dropdown overrides!
+    pq_norm = parse_question("Bus nào sau đây?\nA. PROFIBUS\nB. CAN\nC. ATM", question_type="multi_choice")
+    assert pq_norm.question_type == "multi_choice"
+    assert len(pq_norm.options) == 3
+
 
 def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
     import asyncio

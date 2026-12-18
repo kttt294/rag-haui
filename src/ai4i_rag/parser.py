@@ -29,6 +29,10 @@ class ParsedQuestion:
 
 
 _Q_PREFIX_RE = re.compile(r"^\s*(?:Câu(?:\s+hỏi)?|Bài)\s*\d*\s*[.:)\-]\s*", re.IGNORECASE)
+_LEADING_TF_PREFIX_RE = re.compile(
+    r"^\s*(?:Đúng\s*(?:[/\-]|hay|hoặc)\s*sai\??|True\s*(?:[/\-]|or)\s*False\??)\s*[:.\-]\s*",
+    re.IGNORECASE,
+)
 _OPT_HEADER_LINE_RE = re.compile(r"^\s*(?:đáp\s*án|các\s*(?:đáp\s*án|phương\s*án))\s*:?\s*$", re.IGNORECASE)
 _TYPE_TAG_RE = re.compile(
     r"[\(\[]\s*("
@@ -260,6 +264,13 @@ def parse_question(
         q_str = _Q_PREFIX_RE.sub("", q_str).strip()
         q_str = re.sub(r"^\s*[:.\-]+\s*", "", q_str).strip()
         q_str = re.sub(r"\s{2,}", " ", q_str)
+    else:
+        lead_tf = _LEADING_TF_PREFIX_RE.match(q_str)
+        if lead_tf:
+            explicit = True
+            label = "Đúng/sai"
+            detected_type = "true_false"
+            q_str = q_str[lead_tf.end() :].strip()
 
     # Allow explicit override via API field
     if question_type:
@@ -277,16 +288,19 @@ def parse_question(
             explicit = True
             label = label or "Chọn 1 đáp án"
 
-    # Fallback inference for True/False if options are strictly {A: Đúng, B: Sai}
-    if not explicit and len(opts) == 2:
+    # Guaranteed True/False fallback:
+    # 1) If NO options A/B/C/D were provided at all -> MUST be True/False with default A. Đúng / B. Sai,
+    #    even if the UI dropdown was left on single_choice or multi_choice!
+    # 2) If options are strictly {Đúng, Sai} or {True, False} -> ALWAYS True/False regardless of dropdown!
+    if not opts:
+        detected_type = "true_false"
+        label = "Đúng/sai"
+        opts = {"A": "Đúng", "B": "Sai"}
+    elif len(opts) == 2:
         vals = {v.lower().strip(" .") for v in opts.values()}
         if vals == {"đúng", "sai"} or vals == {"true", "false"}:
             detected_type = "true_false"
             label = "Đúng/sai"
-
-    # Default options for true_false if omitted in raw input
-    if detected_type == "true_false" and not opts:
-        opts = {"A": "Đúng", "B": "Sai"}
 
     entities = extract_entities(q_str + " " + " ".join(opts.values()))
     needs_calc = detect_needs_calculation(q_str, opts)
