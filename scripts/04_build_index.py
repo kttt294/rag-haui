@@ -16,8 +16,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ai4i_rag.bm25 import TechnicalBM25
-from ai4i_rag.config import settings
+from docsolver.bm25 import TechnicalBM25
+from docsolver.config import settings
 
 
 def load_jsonl(path: Path) -> list[dict]:

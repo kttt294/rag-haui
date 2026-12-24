@@ -1,0 +1,23 @@
+{
+  "domain_name": "Networking & Digital Communications (Example Pack)",
+  "canonical_aliases": {
+    "rs485": ["rs-485"],
+    "rs-485": ["rs485"],
+    "rs232": ["rs-232"],
+    "rs-232": ["rs232"],
+    "10baset": ["10base-t"],
+    "10base-t": ["10baset"],
+    "tcpip": ["tcp/ip"],
+    "tcp/ip": ["tcpip"]
+  },
+  "entity_patterns": {
+    "OSI": "\\bosi\\b|reference\\s+model",
+    "RS-485": "\\brs-?485\\b|\\beia-?485\\b",
+    "CRC": "\\bcrc\\b|cyclic\\s+redundancy",
+    "Bit Stuffing": "bit\\s+stuffing|nhồi\\s+bit",
+    "Nyquist": "\\bnyquist\\b",
+    "Shannon": "\\bshannon\\b",
+    "TCP/IP": "\\btcp/ip\\b|\\btcp\\b|\\budp\\b"
+  },
+  "enable_builtin_symbolic_plugins": true
+}

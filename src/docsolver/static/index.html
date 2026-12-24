@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DocSolver — Multimodal Neuro-Symbolic RAG</title>
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #111827; --card: #172033; --border: #263248;
+      --text: #e5e7eb; --muted: #94a3b8; --accent: #3b82f6; --accent2: #22c55e;
+      --warn: #f59e0b; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; padding: 18px 20px 36px; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .brand h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: #f8fafc; }
+    .brand span { font-size: 13px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: #cbd5e1;
+    }
+    .badge.ok { border-color: #166534; color: #86efac; background: #052e16; }
+    .badge.warn { border-color: #92400e; color: #fde68a; background: #451a03; }
+    .badge.info { border-color: #1d4ed8; color: #93c5fd; background: #172554; }
+    .grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .dropzone {
+      border: 1.5px dashed #334155; border-radius: 10px; padding: 14px;
+      text-align: center; cursor: pointer; background: #0d1526;
+      transition: 0.15s border-color, 0.15s background;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: #0f1d38; }
+    .dropzone .hint { font-size: 13px; color: var(--muted); }
+    .dropzone img {
+      max-height: 180px; max-width: 100%; border-radius: 8px;
+      margin-top: 8px; display: none; border: 1px solid var(--border);
+    }
+    textarea {
+      width: 100%; min-height: 220px; margin-top: 12px; padding: 12px;
+      border-radius: 10px; border: 1px solid var(--border); background: #0b1220;
+      color: var(--text); font-size: 14px; font-family: inherit; resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    button {
+      background: var(--accent); color: #fff; border: none; border-radius: 9px;
+      padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: var(--card); border: 1px solid var(--border); color: var(--text); }
+    select {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    }
+    label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+    .timer { font-size: 13px; font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; }
+    .section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px 0;
+    }
+    .answer-box {
+      background: #06281e; border: 1.5px solid #15803d; border-radius: 12px; padding: 14px 16px;
+    }
+    .answer-letters { font-size: 34px; font-weight: 800; color: #86efac; line-height: 1.15; }
+    .answer-text { font-size: 14.5px; color: #e2e8f0; margin-top: 8px; white-space: pre-wrap; }
+    .sub-card {
+      margin-top: 12px; background: #0d1526; border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 14px;
+    }
+    pre.code-box {
+      margin: 6px 0 0; padding: 10px; border-radius: 8px; background: #070d19;
+      border: 1px solid #1e293b; color: #bfdbfe; font-size: 12.5px;
+      overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .cite-item {
+      padding: 8px 10px; border-radius: 8px; background: #0b1220;
+      border: 1px solid #1e293b; margin-top: 8px;
+    }
+    .cite-head {
+      display: flex; justify-content: space-between; gap: 8px; align-items: center;
+      font-size: 12px; font-weight: 700; color: #93c5fd;
+    }
+    .cite-excerpt { font-size: 12.5px; color: #94a3b8; margin-top: 4px; }
+    .muted { color: var(--muted); font-size: 13.5px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>DocSolver</h1>
+      <span>Offline Multimodal Neuro-Symbolic RAG Engine</span>
+    </div>
+    <div class="badges" id="healthBadges">
+      <span class="badge warn">Connecting...</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="section-title">Input (Text or Diagram Screenshot)</div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFile(this.files[0])" />
+        <div class="hint">Paste screenshot (<strong>Ctrl+V</strong>) or click / drag &amp; drop an image for VLM OCR &amp; Visual-RAG</div>
+        <div id="ocrStatus" style="margin-top:6px;font-size:13px;"></div>
+        <img id="imgPreview" alt="Question preview" />
+      </div>
+
+      <textarea id="qInput" placeholder="Ask a technical question (Open QA) or paste a multiple-choice / True-False question..."></textarea>
+
+      <div class="row">
+        <button id="solveBtn" onclick="solve(false)">Solve (Ctrl+Enter)</button>
+        <select id="qTypeSelect" title="Question mode">
+          <option value="open_qa">Mode: Open QA</option>
+          <option value="">Mode: Auto (Exam / MCQ)</option>
+          <option value="single_choice">Single Choice</option>
+          <option value="multi_choice">Multiple Choice</option>
+          <option value="true_false">True / False</option>
+        </select>
+        <label class="chk"><input type="checkbox" id="autoSolveChk" checked /> Auto-solve after OCR</label>
+        <span class="timer" id="timer">0.0s</span>
+        <button class="secondary" style="margin-left:auto;" onclick="clearAll()">Clear (Esc)</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Verified Answer, Reasoning &amp; Citations</div>
+      <div id="resultArea" class="muted">Enter a question or paste a diagram screenshot to begin.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let timerHandle = null;
+let roundStart = null;
+let lastImageDataUrl = null;
+let lastImageMime = 'image/png';
+let activeAbort = null;
+let activeReqId = 0;
+let activeClientReqId = null;
+let progressPollHandle = null;
+
+function stopProgressPoll() {
+  if (progressPollHandle) { clearInterval(progressPollHandle); progressPollHandle = null; }
+}
+
+function cancelActiveRequest() {
+  activeReqId += 1;
+  stopProgressPoll();
+  if (activeClientReqId) {
+    const cid = activeClientReqId;
+    activeClientReqId = null;
+    try { fetch('/api/cancel/' + encodeURIComponent(cid), {method: 'POST', keepalive: true}).catch(() => {}); } catch (e) {}
+  }
+  if (activeAbort) {
+    try { activeAbort.abort(); } catch (e) {}
+    activeAbort = null;
+  }
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function startTimer() {
+  roundStart = performance.now();
+  clearInterval(timerHandle);
+  const el = document.getElementById('timer');
+  timerHandle = setInterval(() => {
+    el.textContent = ((performance.now() - roundStart) / 1000).toFixed(1) + 's';
+  }, 100);
+}
+
+function stopTimer(overrideSec) {
+  clearInterval(timerHandle);
+  const sec = overrideSec != null ? overrideSec : ((performance.now() - (roundStart || performance.now())) / 1000).toFixed(1);
+  document.getElementById('timer').textContent = `${sec}s`;
+}
+
+function clearAll() {
+  cancelActiveRequest();
+  clearInterval(timerHandle);
+  document.getElementById('solveBtn').disabled = false;
+  document.getElementById('qInput').value = '';
+  document.getElementById('imgPreview').style.display = 'none';
+  lastImageDataUrl = null;
+  lastImageMime = 'image/png';
+  document.getElementById('ocrStatus').innerHTML = '';
+  document.getElementById('resultArea').innerHTML = '<div class="muted">Enter a question or paste a diagram screenshot to begin.</div>';
+  document.getElementById('timer').textContent = '0.0s';
+}
+
+async function loadHealth() {
+  try {
+    const r = await fetch('/health');
+    const d = await r.json();
+    const kb = d.knowledge_base || {};
+    const ready = Boolean(d.system_ready);
+    const llmName = (d.models && d.models.llm) ? d.models.llm : 'LLM';
+    document.getElementById('healthBadges').innerHTML = `
+      <span class="badge ${ready ? 'ok' : 'warn'}">${ready ? 'System Ready' : (d.vllm_ready ? 'No Corpus Indexed' : 'LLM Backend Offline')}</span>
+      <span class="badge info">${esc(llmName)}</span>
+      <span class="badge">${kb.chunks || 0} chunks · ${kb.sections || 0} sections</span>
+      <span class="badge">v${esc(d.code_version || '1.0.0')}</span>
+    `;
+  } catch (e) {
+    document.getElementById('healthBadges').innerHTML = '<span class="badge warn">Server Unreachable</span>';
+  }
+}
+
+function resizeImageDataUrl(dataUrl, maxDim = 1280) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = (img.width > maxDim || img.height > maxDim)
+        ? Math.min(maxDim / img.width, maxDim / img.height) : 1.0;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve({dataUrl: canvas.toDataURL('image/jpeg', 0.90), mime: 'image/jpeg'});
+    };
+    img.onerror = () => resolve({dataUrl, mime: 'image/png'});
+    img.src = dataUrl;
+  });
+}
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const resized = await resizeImageDataUrl(reader.result, 1280);
+    lastImageDataUrl = resized.dataUrl;
+    lastImageMime = resized.mime;
+    const prev = document.getElementById('imgPreview');
+    prev.src = resized.dataUrl;
+    prev.style.display = 'inline-block';
+    await runOCR(resized.dataUrl, resized.mime);
+  };
+  reader.readAsDataURL(file);
+}
+
+async function runOCR(dataUrl, mimeType) {
+  cancelActiveRequest();
+  const reqId = activeReqId;
+  activeAbort = new AbortController();
+  const signal = activeAbort.signal;
+  const statusEl = document.getElementById('ocrStatus');
+  const autoSolve = document.getElementById('autoSolveChk').checked;
+  const solveBtn = document.getElementById('solveBtn');
+  document.getElementById('resultArea').innerHTML = '<div class="muted">Running VLM OCR on image...</div>';
+  statusEl.innerHTML = 'Running VLM OCR...';
+  solveBtn.disabled = true;
+  startTimer();
+
+  try {
+    const resp = await fetch('/api/ocr', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({image_base64: dataUrl, mime_type: mimeType || 'image/png', auto_solve: false}),
+      signal
+    });
+    const d = await resp.json();
+    if (reqId !== activeReqId) return;
+    if (!resp.ok) throw new Error(d.detail || 'OCR error');
+    document.getElementById('qInput').value = d.raw_text || '';
+    statusEl.innerHTML = `<span style="color:#86efac;">OCR complete (${d.ocr_latency_sec}s)</span>`;
+    if (autoSolve && d.raw_text) {
+      solveBtn.disabled = false;
+      await solve(true);
+      return;
+    }
+    stopTimer();
+  } catch (err) {
+    if (err && err.name === 'AbortError' || reqId !== activeReqId) return;
+    statusEl.innerHTML = `<span style="color:#fca5a5;">OCR error: ${esc(err.message)}</span>`;
+    stopTimer();
+  } finally {
+    if (reqId === activeReqId) solveBtn.disabled = false;
+  }
+}
+
+async function solve(keepTimer) {
+  const text = document.getElementById('qInput').value.trim();
+  if (!text) return;
+  cancelActiveRequest();
+  const reqId = activeReqId;
+  activeAbort = new AbortController();
+  const signal = activeAbort.signal;
+
+  const btn = document.getElementById('solveBtn');
+  const out = document.getElementById('resultArea');
+  const clientReqId = 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  activeClientReqId = clientReqId;
+  btn.disabled = true;
+  out.innerHTML = '<div class="muted">Retrieving relevant sections and verifying...</div>';
+  if (!keepTimer) startTimer();
+
+  progressPollHandle = setInterval(async () => {
+    if (reqId !== activeReqId) { stopProgressPoll(); return; }
+    try {
+      const pr = await fetch('/api/progress/' + encodeURIComponent(clientReqId), {signal});
+      if (pr.ok) {
+        const ev = await pr.json();
+        if (ev && ev.stage !== 'done') {
+          const pct = Math.max(10, Math.min(98, Number(ev.pct || 25)));
+          out.innerHTML = `
+            <div class="sub-card" style="margin-top:0;">
+              <div style="font-size:13px;font-weight:700;color:#e2e8f0;">${esc(ev.label || 'Processing...')}</div>
+              <div style="height:6px;background:#0b1220;border-radius:999px;overflow:hidden;margin-top:8px;">
+                <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#3b82f6,#22c55e);transition:width 0.2s linear;"></div>
+              </div>
+            </div>
+          `;
+        }
+      }
+    } catch (e) {}
+  }, 200);
+
+  try {
+    const askPayload = {raw_text: text, request_id: clientReqId};
+    const qTypeOverride = document.getElementById('qTypeSelect').value;
+    if (qTypeOverride) askPayload.question_type = qTypeOverride;
+    if (lastImageDataUrl) {
+      askPayload.image_base64 = lastImageDataUrl;
+      askPayload.mime_type = lastImageMime;
+    }
+    const resp = await fetch('/api/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(askPayload),
+      signal
+    });
+    const d = await resp.json();
+    if (reqId !== activeReqId) return;
+    if (!resp.ok) throw new Error(d.detail || 'Server error');
+
+    const isOpen = d.question_type === 'open_qa';
+    const mainAnsText = isOpen
+      ? ''
+      : ((d.question_type === 'true_false' && d.answer_display)
+          ? d.answer_display.toUpperCase()
+          : (d.answers || []).join(', '));
+
+    const confPct = (Number(d.confidence || 0) * 100).toFixed(0);
+    const statusBadge = isOpen
+      ? '<span class="badge info">Open QA</span>'
+      : (d.confidence >= 0.99
+          ? '<span class="badge ok">Verified</span>'
+          : (d.confidence >= 0.65
+              ? '<span class="badge ok">High Consensus</span>'
+              : '<span class="badge warn">Review Recommended</span>'));
+
+    const extraBadges = [
+      `<span class="badge">Confidence: ${confPct}%</span>`,
+      `<span class="badge">${d.latency_sec}s</span>`,
+      d.used_image ? '<span class="badge info">Visual-RAG</span>' : '',
+      d.escalated ? '<span class="badge warn">Pass 2 Deep Reasoning</span>' : '',
+      d.python_code ? '<span class="badge info">Python Sandbox</span>' : '',
+    ].filter(Boolean).join('');
+
+    const explHtml = (!isOpen && d.explanation)
+      ? `<div class="sub-card"><div class="section-title">Reasoning</div><div style="font-size:13.5px;color:#cbd5e1;white-space:pre-wrap;">${esc(d.explanation)}</div></div>`
+      : '';
+
+    const pyHtml = (d.python_code || d.python_output)
+      ? `<div class="sub-card">
+           <div class="section-title">Python Math Sandbox (AST-Isolated)</div>
+           ${d.python_code ? `<pre class="code-box">${esc(d.python_code)}</pre>` : ''}
+           ${d.python_output ? `<div style="margin-top:8px;font-size:13px;color:#86efac;"><strong>Output:</strong> ${esc(d.python_output)}</div>` : ''}
+         </div>`
+      : '';
+
+    const cites = (d.citations || []).map((c, idx) => {
+      const pages = (c.book_pages && c.book_pages.length) ? ` · p.${c.book_pages.join(',')}` : '';
+      return `
+        <div class="cite-item">
+          <div class="cite-head">
+            <span>[${idx + 1}] ${esc(c.breadcrumb || 'Document Section')}${esc(pages)}</span>
+            <span class="badge">score ${Number(c.score || 0).toFixed(2)}</span>
+          </div>
+          <div class="cite-excerpt">${esc(c.excerpt || '')}</div>
+        </div>
+      `;
+    }).join('');
+
+    const citesHtml = cites
+      ? `<div class="sub-card"><div class="section-title">Retrieved Sources (${d.citations.length})</div>${cites}</div>`
+      : '';
+
+    out.innerHTML = `
+      <div class="answer-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          ${mainAnsText ? `<div class="answer-letters">${esc(mainAnsText)}</div>` : `<div style="font-size:16px;font-weight:700;color:#86efac;">Grounded Response</div>`}
+          ${statusBadge}
+        </div>
+        <div class="answer-text">${esc(d.answer_display || '')}</div>
+        <div class="badges" style="margin-top:10px;">${extraBadges}</div>
+      </div>
+      ${explHtml}
+      ${pyHtml}
+      ${citesHtml}
+    `;
+    stopProgressPoll();
+    stopTimer(d.latency_sec);
+  } catch (err) {
+    stopProgressPoll();
+    if (err && err.name === 'AbortError' || reqId !== activeReqId) return;
+    out.innerHTML = `<div style="color:#fca5a5;">Error: ${esc(err.message)}</div>`;
+    stopTimer();
+  } finally {
+    if (activeClientReqId === clientReqId) activeClientReqId = null;
+    if (reqId === activeReqId) { stopProgressPoll(); btn.disabled = false; }
+  }
+}
+
+window.addEventListener('paste', (e) => {
+  const items = (e.clipboardData || window.clipboardData)?.items || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) {
+      e.preventDefault();
+      handleFile(it.getAsFile());
+      return;
+    }
+  }
+});
+
+const dz = document.getElementById('dropzone');
+dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', (e) => {
+  e.preventDefault(); dz.classList.remove('drag');
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+document.getElementById('qInput').addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') solve(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') clearAll();
+});
+
+loadHealth();
+</script>
+</body>
+</html>

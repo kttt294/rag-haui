@@ -3,22 +3,43 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
 .venv/
 venv/
+dist/
+build/
 
-# Secrets
+# Secrets & local env
 .env
 
-# Large generated data & model weights
+# Models & generated data / local corpora
 models/
-data/pages/
-data/ocr_raw/
-data/index/
+data/
+demo_samples/
+submission_v11/
 *.bin
 *.safetensors
 *.gguf
 *.pkl
 *.npy
+*.pdf
+*.docx
+tailieu.md
+dexuat.md
 
-# Keep benchmark & processed text tracked if desired
-!data/benchmark/
+# Archive / local docs
+docs/SLIDE_BAO_CAO_*
+docs/TECHNICAL_REPORT_*
+docs/MO_TA_HE_THONG_CHI_TIET.md
+scripts/00_parse_official_samples.py
+scripts/03b_enrich_from_artifacts.py
+scripts/05_generate_benchmark.py
+scripts/06_evaluate.py
+scripts/build_and_push_dockerhub.ps1
+scripts/demo_arena_e2e.py
+scripts/demo_modal_l40s.py
+scripts/eval_*.py
+scripts/package_submission.py
+scripts/run_ocr_l40s.sh
+scripts/test_retrieval_samples.py
+scripts/verify_ocr_completeness.py

@@ -14,7 +14,7 @@ os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ai4i_rag.config import settings
+from docsolver.config import settings
 
 
 def download_with_retry(repo_id: str, local_dir: Path, retries: int = 5) -> None:

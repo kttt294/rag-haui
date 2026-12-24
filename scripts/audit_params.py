@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ai4i_rag.config import settings
+from docsolver.config import settings
 
 
 def count_safetensors_dir(model_dir: Path) -> int | None:

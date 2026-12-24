@@ -1,40 +1,32 @@
 services:
-  ai4i-rag:
-    image: kttt294/ai4i-rag-team-9011:v11.1
-    container_name: ai4i-rag-team-9011
-    platform: linux/amd64
-    networks:
-      default: {}
-      tunnel-net:
-        aliases:
-          - pkaai4fun-ai4i-9011
+  docsolver:
+    build: .
+    image: docsolver:latest
+    container_name: docsolver
     shm_size: "8gb"
     ports:
-      - "9011:9011"
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
     environment:
       - APP_HOST=0.0.0.0
-      - APP_PORT=9011
-      - HF_HUB_OFFLINE=1
-      - TRANSFORMERS_OFFLINE=1
-      - VLLM_NO_USAGE_STATS=1
-      - MODELS_DIR=/app/models
+      - APP_PORT=8000
       - DATA_DIR=/app/data
-      - VLLM_BASE_URL=http://127.0.0.1:8000/v1
-      - LLM_MODEL_ID=Qwen/Qwen3.5-4B
-      - EMBEDDING_MODEL_ID=Qwen/Qwen3-Embedding-0.6B
-      - RERANKER_MODEL_ID=Qwen/Qwen3-Reranker-0.6B
-      - SELF_CONSISTENCY_N=3
-      - ENABLE_ESCALATION=true
+      - MODELS_DIR=/app/models
+      - SKIP_VLLM=${SKIP_VLLM:-false}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://127.0.0.1:8001/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-local-offline-key}
+      - LLM_MODEL_ID=${LLM_MODEL_ID:-Qwen/Qwen3.5-4B}
+      - EMBEDDING_MODEL_ID=${EMBEDDING_MODEL_ID:-Qwen/Qwen3-Embedding-0.6B}
+      - RERANKER_MODEL_ID=${RERANKER_MODEL_ID:-Qwen/Qwen3-Reranker-0.6B}
+      - SELF_CONSISTENCY_N=${SELF_CONSISTENCY_N:-3}
+      - ENABLE_ESCALATION=${ENABLE_ESCALATION:-true}
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${GPU_ID:-0}"]   # mặc định dùng GPU 0
+              device_ids: ["${GPU_ID:-0}"]
               capabilities: [gpu]
     restart: unless-stopped
-
-networks:
-  tunnel-net:
-    external: true
-    name: tunnel-net

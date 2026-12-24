@@ -1,8 +1,7 @@
-"""Unit & integration tests verifying parser, Python math sandbox, BM25, solver voting, and port-9011 API."""
+"""Unit & integration tests verifying DocSolver parser, sandbox, BM25, ingestion, plugins, solver, and API."""
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -12,38 +11,38 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ai4i_rag.bm25 import TechnicalBM25, tokenize_technical
-from ai4i_rag.config import Settings
-from ai4i_rag.llm_client import LLMGeneration
-from ai4i_rag.parser import parse_question
-from ai4i_rag.retriever import HybridRetriever, RetrievedContext
-from ai4i_rag.sandbox import run_python_math
-from ai4i_rag.solver import AdaptiveRAGSolver
+from docsolver.bm25 import TechnicalBM25, tokenize_technical
+from docsolver.config import Settings
+from docsolver.llm_client import LLMGeneration
+from docsolver.parser import parse_question
+from docsolver.retriever import HybridRetriever, RetrievedContext
+from docsolver.sandbox import run_python_math
+from docsolver.solver import AdaptiveRAGSolver
 
 
-def test_parse_all_10_official_samples():
-    sample_path = ROOT / "data" / "benchmark" / "sample_10_official.json"
-    items = json.loads(sample_path.read_text(encoding="utf-8"))
-    assert len(items) == 10
+def test_parse_structured_question_types():
+    # Single choice + calculation detection
+    q_calc = parse_question(
+        "Câu 4. (Chọn 1 đáp án) Một tuyến cáp có ε = 2,3, l = 600 m, tốc độ 500 kbit/s. Tính tỷ số TS/TB?\n"
+        "A. 1,52\nB. 2,00\nC. 3,00\nD. 0,75"
+    )
+    assert q_calc.question_type == "single_choice"
+    assert q_calc.question_type_explicit is True
+    assert q_calc.needs_calculation is True
+    assert set(q_calc.options.keys()) == {"A", "B", "C", "D"}
 
-    for item in items:
-        pq = parse_question(raw_text=item["raw_text"])
-        assert pq.question_type == item["question_type"], f"Mismatch on {item['id']}"
-        assert pq.question_type_explicit is True
-        assert set(pq.options.keys()) == set(item["options"].keys())
+    # Structural count question ("bao nhiêu lớp") must NOT false-positive as calculation
+    q_osi = parse_question(
+        "Câu 5. (Chọn 1 đáp án) Mô hình OSI có bao nhiêu lớp?\nA. 5\nB. 7\nC. 4\nD. 6"
+    )
+    assert q_osi.needs_calculation is False
 
-    # Verify Question 4 is detected as calculation
-    q4 = parse_question(raw_text=items[3]["raw_text"])
-    assert q4.needs_calculation is True
-
-    # Verify Question 5 ("bao nhiêu lớp") is NOT false-positive calculation
-    q5 = parse_question(raw_text=items[4]["raw_text"])
-    assert q5.needs_calculation is False
-
-    # Verify Question 9 & 10 same-line A. Đúng   B. Sai parsed properly
-    q10 = parse_question(raw_text=items[9]["raw_text"])
-    assert q10.question_type == "true_false"
-    assert q10.options == {"A": "Đúng", "B": "Sai"}
+    # Same-line A. Đúng   B. Sai parsed cleanly
+    q_tf = parse_question(
+        "Câu 10. (Đúng/sai) RS-485 dùng truyền dẫn đối xứng?\nA. Đúng   B. Sai"
+    )
+    assert q_tf.question_type == "true_false"
+    assert q_tf.options == {"A": "Đúng", "B": "Sai"}
 
 
 def test_python_math_sandbox_question_4():
@@ -152,8 +151,14 @@ def test_multi_choice_per_option_voting():
     mock_llm.generate_batch.side_effect = _fake_batch
 
     solver = AdaptiveRAGSolver(cfg, retriever, mock_llm)
-    sample_q2 = json.loads((ROOT / "data" / "benchmark" / "sample_10_official.json").read_text(encoding="utf-8"))[1]
-    res = asyncio.run(solver.solve(raw_text=sample_q2["raw_text"]))
+    raw_q2 = (
+        "Câu 2. (Chọn nhiều đáp án) Những hệ thống nào sau đây thuộc nhóm bus trường?\n"
+        "A. PROFIBUS, INTERBUS, CAN\n"
+        "B. Foundation Fieldbus, DeviceNet, AS-i\n"
+        "C. Modbus, ControlNet, WorldFIP\n"
+        "D. ATM, FDDI, IPX/SPX"
+    )
+    res = asyncio.run(solver.solve(raw_text=raw_q2))
     assert res.answers == ["A", "B", "C"]
     assert res.question_type == "multi_choice"
     assert res.confidence == 1.0
@@ -164,7 +169,7 @@ def test_multi_choice_per_option_voting():
 
 
 def test_truncated_votes_ignored_and_tf_verdict_consistency():
-    from ai4i_rag.solver import _aggregate_votes, _parse_single_generation
+    from docsolver.solver import _aggregate_votes, _parse_single_generation
 
     pq = parse_question("Câu 1. (Chọn 1 đáp án) Test?\nA. X\nB. Y\nC. Z\nD. W")
     # Two truncated runs (no JSON closing) + one valid run voting C -> MUST pick C, NOT fallback A!
@@ -244,7 +249,7 @@ def test_retriever_preserves_multiple_chunks_for_long_parent_section():
 
 
 def test_markdown_table_annotator_and_extended_calc_detection():
-    from ai4i_rag.retriever import _annotate_markdown_tables
+    from docsolver.retriever import _annotate_markdown_tables
 
     tbl = (
         "| STT | Dịch vụ | PLC yêu cầu | PLC đáp ứng | Khối chức năng |\n"
@@ -269,7 +274,7 @@ def test_markdown_table_annotator_and_extended_calc_detection():
 
 def test_symbolic_precheck_and_matched_option_body_guard():
     import re
-    from ai4i_rag.solver import _auto_symbolic_precheck, _parse_single_generation
+    from docsolver.solver import _auto_symbolic_precheck, _parse_single_generation
 
     # 1. CRC deterministic precheck (binary & polynomial)
     pq_crc = parse_question(
@@ -342,7 +347,7 @@ def test_symbolic_precheck_and_matched_option_body_guard():
 def test_two_column_parser_ber_ocr_dict_and_honest_confidence_gate():
     import asyncio
     from unittest.mock import MagicMock
-    from ai4i_rag.retriever import RetrievedContext
+    from docsolver.retriever import RetrievedContext
 
     # 1. Exact BTC rule-slide 2-column a) b) layout + 1-space A. Đúng B. Sai
     pq_2col = parse_question("Chuẩn mạng nào dùng hình sao?\na) 10BASE-T b) 10BASE2\nc) 10BASE5 d) Token Ring")
@@ -418,24 +423,20 @@ def test_two_column_parser_ber_ocr_dict_and_honest_confidence_gate():
 
 def test_fastapi_server_routes(monkeypatch):
     monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
-    from ai4i_rag import server
+    from docsolver import server
 
     with TestClient(server.app) as client:
         r_health = client.get("/health")
         assert r_health.status_code == 200
-        assert r_health.json()["port"] == 9011
+        assert r_health.json()["port"] == 8000
         assert "system_ready" in r_health.json()
-
-        r_samples = client.get("/api/samples")
-        assert r_samples.status_code == 200
-        assert len(r_samples.json()) == 10
 
         r_ui = client.get("/")
         assert r_ui.status_code == 200
-        assert "Port 9011" in r_ui.text
+        assert "DocSolver" in r_ui.text
         assert "Ctrl+V" in r_ui.text
-        assert "scratchInput" in r_ui.text
         assert "AbortController" in r_ui.text
+        assert "Python Math Sandbox" in r_ui.text
 
         # Test /api/ocr endpoint with mocked native VLM OCR
         server.state.llm.ocr_question_image = AsyncMock(return_value=("Câu 3. (Chọn 1 đáp án) TB = 1 / v", 1.25))
@@ -448,8 +449,8 @@ def test_fastapi_server_routes(monkeypatch):
 def test_v10_holistic_multichoice_arbitration_and_extended_fast_paths():
     import asyncio
     from unittest.mock import MagicMock
-    from ai4i_rag.retriever import RetrievedContext
-    from ai4i_rag.solver import _auto_symbolic_precheck
+    from docsolver.retriever import RetrievedContext
+    from docsolver.solver import _auto_symbolic_precheck
 
     # 1. Hybrid Independent + Holistic Cross-Verification (v10):
     # Independent rejects D (under-selection), Holistic picks ["B", "C", "D"] ->
@@ -641,7 +642,7 @@ def test_btc_live_copy_button_formats():
 def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
     import asyncio
     from unittest.mock import MagicMock
-    from ai4i_rag.retriever import RetrievedContext
+    from docsolver.retriever import RetrievedContext
 
     fake_ret = MagicMock()
     fake_llm = MagicMock()
@@ -691,7 +692,7 @@ def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
 
     # 4. /api/progress/{request_id} and /api/cancel/{request_id} endpoints work cleanly
     monkeypatch.setenv("SKIP_NEURAL_LOAD", "true")
-    from ai4i_rag import server
+    from docsolver import server
     with TestClient(server.app) as client:
         r = client.get("/api/progress/test_req_123")
         assert r.status_code == 200
@@ -700,3 +701,61 @@ def test_fast_lock_gateway_bell_signal_and_progress_endpoint(monkeypatch):
         assert rc.status_code == 200
         assert rc.json()["request_id"] == "test_req_123"
         assert client.get("/api/progress/test_req_123").json()["stage"] == "cancelled"
+
+
+def test_ingest_sample_corpus_open_qa_and_symbolic_plugin(tmp_path):
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from docsolver.ingest import ingest_documents
+    from docsolver.plugins import SymbolicPluginOutput, list_symbolic_plugins, register_symbolic_plugin
+    from docsolver.solver import _auto_symbolic_precheck
+
+    # 1. Ingest the included open-source sample corpus into an isolated tmp_path
+    cfg = Settings(data_dir=tmp_path, use_dense_retrieval=False, use_reranker=False)
+    stats = ingest_documents(ROOT / "examples" / "sample_corpus", cfg=cfg, build_dense=False)
+    assert stats["files"] >= 1
+    assert stats["sections"] >= 4
+    assert stats["chunks"] >= 4
+
+    # 2. Retrieve from ingested corpus via BM25 + Parent Expansion
+    ret = HybridRetriever(cfg)
+    ret.load(load_neural=False)
+    pq_open = parse_question(
+        "How many layers does the OSI reference model have and what does RS-485 use?",
+        question_type="open_qa",
+    )
+    assert pq_open.question_type == "open_qa"
+    assert pq_open.options == {}
+    ctx = ret.retrieve(pq_open)
+    assert len(ctx.passages) >= 1
+    assert any("OSI" in p["text"] or "RS-485" in p["text"] for p in ctx.passages)
+
+    # 3. Open QA end-to-end solver branch
+    fake_llm = MagicMock()
+    fake_llm.generate_batch = AsyncMock(
+        return_value=[LLMGeneration(content="The OSI model has 7 layers and RS-485 uses differential signaling.", thinking="", raw_content="")]
+    )
+    solver = AdaptiveRAGSolver(cfg, ret, fake_llm)
+    res = asyncio.run(solver.solve(raw_text=pq_open.question, question_type="open_qa"))
+    assert res.question_type == "open_qa"
+    assert "7 layers" in res.answer_display
+    assert len(res.citations) >= 1
+
+    # 4. Custom Symbolic Plugin registration hook
+    @register_symbolic_plugin("test_ohms_law_demo")
+    def _verify_ohm(pq):
+        if "ohms_demo_token" in pq.question.lower():
+            return SymbolicPluginOutput(
+                report="[Plugin] V = 12V",
+                code_preview="V = 2 * 6",
+                stdout_preview="12",
+                skip_codegen=True,
+            )
+        return None
+
+    assert "test_ohms_law_demo" in list_symbolic_plugins()
+    reps, code_p, out_p, skip = _auto_symbolic_precheck(
+        parse_question("Calculate ohms_demo_token voltage", question_type="open_qa")
+    )
+    assert any("V = 12V" in r for r in reps) and code_p == "V = 2 * 6" and out_p == "12" and skip is True
